@@ -76,15 +76,15 @@ test('a new order, its invoice and its payment produce a cost, all audited', asy
   });
   assert.equal(inv.status, 303);
   const pay = await post('/payments', {
-    date: '2026-03-02', reference: 'PO-002 full', usd: '400', qbRate: '0.75',
-    alloc_type: ['order', 'order'], alloc_target: ['PO-002', ''], alloc_part: ['full', ''], alloc_usd: ['400', ''], alloc_rmb: ['2000', ''], alloc_description: ['', ''],
+    date: '2026-03-02', reference: 'PO-002 full', usd: '280', qbRate: '0.75',
+    alloc_type: ['order', 'order'], alloc_target: ['PO-002', ''], alloc_part: ['full', ''], alloc_usd: ['280', ''], alloc_rmb: ['2000', ''], alloc_description: ['', ''],
   });
   assert.equal(pay.status, 303);
 
   const order = loadLedger(db).orders.find((o) => o.po === 'PO-002');
   assert.equal(order.invoices[0].lines.length, 2);
   assert.equal(order.invoices[0].statedTotalRmb, '2000');
-  assert.match(await (await get('/orders/PO-002')).text(), /£1\.5000/); // 400 × 0.75 / 200
+  assert.match(await (await get('/orders/PO-002')).text(), /£1\.0500/); // 280 × 0.75 / 200
   assert.equal(auditTrail(db, { entity: 'payment', id: 'P-2026-03-02' })[0].actor, 'Ashar');
 });
 
