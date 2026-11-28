@@ -10,17 +10,96 @@ import { ignoreShipment } from '../../amazon/ignored.js';
 
 const BLANK_ITEMS = 3;
 
+/* ---------- the status and marketplace filter ----------
+   It lives in the address, so it works without JavaScript, Back undoes a tap,
+   and a filtered view can be bookmarked or sent:
+     no status      → open shipments (everything but closed, cancelled, deleted)
+     status=all     → every status;   status=none → nothing (every chip off)
+     status=SHIPPED&status=RECEIVING → those
+   and the same for mkt (no mkt = every marketplace). */
+const NOT_OPEN = new Set(['CLOSED', 'CANCELLED', 'DELETED']);
+const UNKNOWN = 'UNKNOWN';
+const statusOf = (s) => s.status || UNKNOWN;
+const STATUS_ORDER = [...SHIPMENT_STATUSES, UNKNOWN];
+const MARKET_ORDER = ['UK', 'US', 'DE'];
+const byOrder = (order) => (a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b);
+
+function chosen(params, name, present, fallback) {
+  if (!params.has(name)) return new Set(fallback);
+  const values = params.getAll(name).flatMap((v) => v.split(',')).map((v) => v.trim().toUpperCase()).filter(Boolean);
+  if (values.includes('ALL')) return new Set(present);
+  if (values.includes('NONE')) return new Set();
+  return new Set(values);
+}
+
+/** Which shipments the filter shows, and the chips to draw. Exported for tests. */
+export function filterShipments(shipments, params) {
+  const statuses = [...new Set(shipments.map(statusOf))];
+  const markets = [...new Set(shipments.map((s) => s.marketplace))];
+  const status = chosen(params, 'status', statuses, statuses.filter((x) => !NOT_OPEN.has(x)));
+  const mkt = chosen(params, 'mkt', markets, markets);
+  const inStatus = (s) => status.has(statusOf(s));
+  const inMkt = (s) => mkt.has(s.marketplace);
+  // Each filter's counts are within the other one, so a chip says what tapping it adds.
+  const count = (list, key) => list.reduce((m, s) => m.set(key(s), (m.get(key(s)) || 0) + 1), new Map());
+  const statusCounts = count(shipments.filter(inMkt), statusOf);
+  const mktCounts = count(shipments.filter(inStatus), (s) => s.marketplace);
+  const chips = (all, selected, counts, order) => [...new Set([...all, ...selected])].sort(byOrder(order)).map((value) => ({ value, on: selected.has(value), count: counts.get(value) || 0 }));
+  return {
+    shown: shipments.filter((s) => inStatus(s) && inMkt(s)),
+    status, mkt,
+    statusDefault: !params.has('status'),
+    statusChips: chips(statuses, status, statusCounts, STATUS_ORDER),
+    mktChips: chips(markets, mkt, mktCounts, MARKET_ORDER),
+    isOpenView: !params.has('status') || [...status].sort().join() === statuses.filter((x) => !NOT_OPEN.has(x)).sort().join(),
+    isAllView: statuses.every((x) => status.has(x)),
+  };
+}
+
+function filterHref(status, mkt, allMarkets) {
+  const q = new URLSearchParams();
+  if (status === null) { /* open: the default */ } else if (status === 'all') q.append('status', 'all');
+  else if (!status.size) q.append('status', 'none');
+  else [...status].sort(byOrder(STATUS_ORDER)).forEach((x) => q.append('status', x));
+  if (mkt.size === 0) q.append('mkt', 'none');
+  else if (!allMarkets.every((m) => mkt.has(m))) [...mkt].sort(byOrder(MARKET_ORDER)).forEach((x) => q.append('mkt', x));
+  const s = q.toString();
+  return s ? `/shipments?${s}` : '/shipments';
+}
+
+const toggled = (set, value) => {
+  const next = new Set(set);
+  if (next.has(value)) next.delete(value);
+  else next.add(value);
+  return next;
+};
+
+function filterBar(f, total) {
+  const markets = f.mktChips.map((c) => c.value);
+  const chip = (c, label, href) => html`<a class="chip${c.on ? ' on' : ''}" href="${href}" aria-pressed="${c.on ? 'true' : 'false'}" role="button">${c.on ? '✓ ' : ''}${label} <span class="chip-n">${c.count}</span></a>`;
+  return html`<div class="chip-filters">
+<div class="chips" role="group" aria-label="Status"><span class="chips-label">Status</span>
+${f.statusChips.map((c) => chip(c, c.value === UNKNOWN ? 'Unknown' : shipmentStatusLabel(c.value), filterHref(toggled(f.status, c.value), f.mkt, markets)))}
+<span class="chips-views"><a href="${filterHref(null, f.mkt, markets)}"${f.isOpenView ? html` class="on" aria-current="true"` : ''}>Open</a> · <a href="${filterHref('all', f.mkt, markets)}"${f.isAllView ? html` class="on" aria-current="true"` : ''}>All</a></span></div>
+${markets.length > 1 ? html`<div class="chips" role="group" aria-label="Marketplace"><span class="chips-label">Marketplace</span>
+${f.mktChips.map((c) => chip(c, c.value, filterHref(f.statusDefault ? null : f.status, toggled(f.mkt, c.value), markets)))}</div>` : ''}
+<p class="muted small" style="margin:6px 0 0">Showing ${f.shown.length} of ${total} shipment${total === 1 ? '' : 's'}</p>
+</div>`;
+}
+
 export function shipmentsPage(ctx) {
   const { ledger, result } = ctx.data;
   const results = new Map(result.shipments.map((s) => [s.id, s]));
+  const f = filterShipments([...ledger.shipments].reverse(), ctx.url.searchParams);
   const body = html`
 <h1>Shipments</h1>
 <p class="sub">Amazon updates the status and counts of the shipments listed here each morning (closed and cancelled ones are left as they are). To track a new shipment, add it with its FBA ID and name it like “PO-020 UK”: the next check fills in its contents and links it to the PO.</p>
 ${amazonPanel(ctx)}
 <p><a class="button" href="/shipments/new">Add a shipment</a></p>
-<div class="card scroll"><table>
+${filterBar(f, ledger.shipments.length)}
+${!f.shown.length ? html`<div class="card"><p style="margin:0">No shipments match these filters. Show <a href="/shipments">open shipments</a> or <a href="/shipments?status=all">all of them</a>.</p></div>` : html`<div class="card scroll"><table>
 <thead><tr><th>Shipment</th><th>Mkt</th><th>Contents</th><th>Status</th><th class="n">Received</th><th>Order</th><th class="n key">Delivery / unit</th></tr></thead>
-<tbody>${[...ledger.shipments].reverse().map((s) => {
+<tbody>${f.shown.map((s) => {
   const r = results.get(s.id);
   const diff = r.closed ? r.receivedUnits.minus(r.shippedUnits) : null;
   const pos = [...new Set(s.items.map((i) => i.po).filter(Boolean))];
@@ -30,7 +109,7 @@ ${amazonPanel(ctx)}
   <td class="n">${r.closed ? html`${units(r.receivedUnits)} ${diff.isZero() ? '' : html`<span class="${diff.lt(0) ? 'bad' : 'ok'} badge">${diff.gt(0) ? '+' : ''}${diff.toString()}</span>`}` : html`— / ${units(r.shippedUnits)}`}</td>
   <td class="small">${pos.length ? pos.map((po, n) => html`${n ? ', ' : ''}<a href="/orders/${enc(po)}">${po}</a>`) : badge(['Not linked', 'bad'])}${s.items.some((i) => !i.po) && pos.length ? ' +unlinked' : ''}</td>
   <td class="n">${unitCost(r.delivery.perUnit, r.currency)} ${r.delivery.basis === 'estimated' ? html`<span class="muted small">est.</span>` : ''}</td></tr>`;
-})}</tbody></table></div>`;
+})}</tbody></table></div>`}`;
   return { title: 'Shipments', body };
 }
 
