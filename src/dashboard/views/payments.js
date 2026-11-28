@@ -1,4 +1,4 @@
-import { html, select, money } from '../html.js';
+import { html, select, money, RATE_BAND } from '../html.js';
 import { documentsSection } from './files.js';
 import { saveLedger, deleteRecord } from '../../landing/store.js';
 import { computeLandingCosts } from '../../landing/engine.js';
@@ -10,6 +10,7 @@ import { history } from './orders.js';
 import { versionField, assertFresh } from '../versions.js';
 import { paymentFromTransfer } from '../../wise/import.js';
 import { paymentsNeedingRate } from '../../quickbooks/rates.js';
+import { D, sum, fmtMoney, fmtRmb } from '../../landing/money.js';
 
 const TYPES = [
   { value: 'order', label: 'Order (PO)' },
@@ -27,6 +28,48 @@ const PARTS = [
 const BLANK_ROWS = 4;
 // Suppliers take 30% up front and 70% before shipping: what "Pay deposit" fills in.
 export const DEPOSIT_SHARE = '0.3';
+// What the amount sent may differ from the lines by (rounding); RATE_BAND is
+// the RMB per USD outside which USD against RMB lines is almost certainly a typo.
+const USD_TOLERANCE = D(1);
+const RMB_TOLERANCE = D(1);
+
+/**
+ * Does what was sent match what the lines say the invoices ask for? Null when it
+ * does (or there's nothing to compare), else why not. `wise` is the Wise
+ * transfer the payment came from, if any: one sent straight to RMB says exactly
+ * how much RMB arrived.
+ */
+export function amountMismatch(payment, wise = null) {
+  const rows = payment.allocations || [];
+  if (!rows.length) return null;
+  const usd = D(payment.usd);
+  const allUsd = rows.every((a) => D(a.usd) !== null);
+  const allRmb = rows.every((a) => D(a.rmb) !== null);
+  const fix = 'Correct the amounts, or add a row of type “Credit carried forward” for the difference (a minus amount if it used up credit).';
+  if (usd !== null && allUsd) {
+    const lines = sum(rows.map((a) => D(a.usd)));
+    const diff = usd.minus(lines);
+    if (diff.abs().gt(USD_TOLERANCE)) {
+      return `USD sent is $${fmtMoney(usd)} but the invoice amounts in the lines add up to $${fmtMoney(lines)}: $${fmtMoney(diff.abs())} ${diff.gt(0) ? 'more' : 'less'} than the invoices ask for. ${fix}`;
+    }
+  }
+  if (allRmb) {
+    const lines = sum(rows.map((a) => D(a.rmb)));
+    const received = wise && wise.target_currency === 'CNY' ? D(wise.target_value) : null;
+    if (received !== null) {
+      const diff = received.minus(lines);
+      if (diff.abs().gt(RMB_TOLERANCE)) {
+        return `The Wise transfer delivered ${fmtRmb(received)} RMB but the invoice amounts in the lines add up to ${fmtRmb(lines)} RMB: ${fmtRmb(diff.abs())} RMB ${diff.gt(0) ? 'more' : 'less'} than the invoices ask for. ${fix}`;
+      }
+    } else if (usd !== null && usd.gt(0) && lines.gt(0)) {
+      const rate = lines.div(usd);
+      if (rate.lt(RATE_BAND.min) || rate.gt(RATE_BAND.max)) {
+        return `$${fmtMoney(usd)} sent for ${fmtRmb(lines)} RMB of invoices is ${rate.toDecimalPlaces(2)} RMB per $, outside the usual ${RATE_BAND.min}–${RATE_BAND.max}. Check the USD sent and the RMB on each row (a deposit row with the balance’s RMB, or a digit missing?).`;
+      }
+    }
+  }
+  return null;
+}
 
 /**
  * What "Pay deposit" / "Pay balance" / "Pay in full" on an order page fill in:
@@ -124,8 +167,9 @@ ${allocations.map((a) => html`<tr><td>${select('alloc_type', TYPES, a.type || 'o
 <td><input name="alloc_usd" inputmode="decimal" value="${a.usd || ''}"></td><td><input name="alloc_rmb" inputmode="decimal" value="${a.rmb || ''}" data-need="order"></td>
 <td><input name="alloc_description" value="${a.description || ''}"></td></tr>`)}
 </tbody></table></div>
+<p class="small" data-alloc-total aria-live="polite"></p>
 <datalist id="targets">${targets.map((t) => html`<option value="${t}">`)}</datalist>
-<p class="muted small"><b>Required on each row you use:</b> for an order, the PO, the part and the RMB the invoice asks for; for a courier bill, the bill. The amount each invoice asks for, not what you sent. When one transfer pays several invoices it’s split by these, so fill in every row: all in USD, or all in RMB if paid straight to RMB. Adding the RMB as well lets an order be confirmed fully paid.</p>
+<p class="muted small"><b>Required on each row you use:</b> for an order, the PO, the part and the RMB the invoice asks for; for a courier bill, the bill. The amount each invoice asks for, not what you sent. When one transfer pays several invoices it’s split by these, so fill in every row: all in USD, or all in RMB if paid straight to RMB. Adding the RMB as well lets an order be confirmed fully paid. The lines must add up to the USD sent (within $1); if you paid more or less than the invoices ask for, put the difference on a “Credit carried forward” row.</p>
 <label><input type="text" name="notes" value="${p?.notes || ''}" placeholder="Notes" style="width:100%"></label>
 <p><button>${p?.id ? 'Save payment' : 'Record payment'}</button></p>
 </form>
@@ -201,6 +245,12 @@ function paymentFromForm(ctx, existingId) {
   });
   if (!payment.usd && !payment.gbp && !payment.eur) throw new HttpError(400, 'Enter the amount sent (USD, GBP or EUR)');
   payment.allocations = allocations;
+  const wiseId = text(f, 'wise');
+  const wise = wiseId
+    ? ctx.db.prepare('SELECT * FROM wise_transfers WHERE id = ?').get(wiseId)
+    : existingId ? ctx.db.prepare('SELECT * FROM wise_transfers WHERE payment_id = ?').get(existingId) : null;
+  const mismatch = amountMismatch(payment, wise);
+  if (mismatch) throw new HttpError(400, mismatch);
   // UK and DE are costed in GBP: from the USD or EUR balance that needs the QB rate,
   // unless QuickBooks is connected to look it up (until then it shows as pending).
   if (!ctx.qbo && paymentsNeedingRate({ ...ledger, payments: [payment] }).length) {

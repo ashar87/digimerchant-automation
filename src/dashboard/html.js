@@ -137,6 +137,11 @@ ${esc(body)}
  * phone every row can be shown as a labelled card instead of a table that runs
  * off the right of the screen.
  */
+/** RMB per USD outside which USD sent against RMB invoice lines is almost certainly a typo. */
+export const RATE_BAND = { min: 5.5, max: 8.5 };
+const RATE_MIN = RATE_BAND.min;
+const RATE_MAX = RATE_BAND.max;
+
 export const APP_JS = `document.querySelectorAll('table').forEach(function (t) {
   var ths = t.querySelectorAll('thead th');
   var heads = Array.prototype.map.call(ths, function (th) { return th.textContent.trim(); });
@@ -210,6 +215,54 @@ document.querySelectorAll('form').forEach(function (form) {
   form.addEventListener('input', check);
   form.addEventListener('change', check);
   check();
+});
+
+/* The payment form: what the lines add up to against the USD sent, as you type.
+   The server refuses the same mismatch on save. */
+document.querySelectorAll('form[data-payment]').forEach(function (form) {
+  var out = form.querySelector('[data-alloc-total]');
+  if (!out) return;
+  function num(el) {
+    var v = el ? el.value.trim().replace(/,/g, '') : '';
+    return v === '' || isNaN(Number(v)) ? null : Number(v);
+  }
+  function fmt(n, dp) { return n.toLocaleString('en-GB', { minimumFractionDigits: dp, maximumFractionDigits: dp }); }
+  function show() {
+    var rows = Array.prototype.filter.call(form.querySelectorAll('tbody tr'), function (tr) {
+      return Array.prototype.some.call(tr.querySelectorAll('input'), function (el) { return el.value.trim() !== ''; });
+    });
+    var sent = num(form.querySelector('[name=usd]'));
+    var usds = rows.map(function (tr) { return num(tr.querySelector('[name=alloc_usd]')); });
+    var rmbs = rows.map(function (tr) { return num(tr.querySelector('[name=alloc_rmb]')); });
+    var all = function (xs) { return xs.length && xs.every(function (x) { return x !== null; }); };
+    var add = function (xs) { return xs.reduce(function (a, b) { return a + b; }, 0); };
+    var parts = [], bad = false;
+    if (all(usds)) {
+      var lines = add(usds);
+      var line = 'Lines add up to $' + fmt(lines, 2);
+      if (sent !== null) {
+        var diff = sent - lines;
+        if (Math.abs(diff) <= 1) line += ', matching the USD sent ✓';
+        else { bad = true; line += ' but the USD sent is $' + fmt(sent, 2) + ': $' + fmt(Math.abs(diff), 2) + (diff > 0 ? ' more' : ' less') + ' than the invoices ask for. Correct it, or put the difference on a “Credit carried forward” row.'; }
+      }
+      parts.push(line);
+    }
+    if (all(rmbs)) {
+      var rmb = add(rmbs);
+      var r = 'Lines: ' + fmt(rmb, 0) + ' RMB';
+      if (sent && rmb > 0) {
+        var rate = rmb / sent;
+        r += ' ≈ ' + fmt(rate, 2) + ' RMB per $ sent';
+        if (rate < ${RATE_MIN} || rate > ${RATE_MAX}) { bad = true; r += ', outside the usual ${RATE_MIN}–${RATE_MAX}: check the USD sent and the RMB on each row'; }
+      }
+      parts.push(r);
+    }
+    out.textContent = parts.join(' · ');
+    out.style.color = bad ? 'var(--bad)' : 'var(--muted)';
+  }
+  form.addEventListener('input', show);
+  form.addEventListener('change', show);
+  show();
 });`;
 
 const CSS = `
