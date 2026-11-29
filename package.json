@@ -26,7 +26,8 @@
     "sellerboard:feed": "node scripts/sellerboard-feed.js",
     "landing:backup": "node scripts/landing-backup.js",
     "wise:import": "node scripts/wise-import.js",
-    "qb:rates": "node scripts/qb-rates.js"
+    "qb:rates": "node scripts/qb-rates.js",
+    "trello:setup": "node scripts/trello-setup.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.71.0",
