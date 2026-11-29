@@ -38,17 +38,6 @@ export function shortfallCard({ shipment, marketplace, code, shipped, received, 
   return [`⚠️ ${shipment} closed (${marketplace})`, `${n(received)} of ${n(shipped)} ${code} received, ${n(short)} short${value}.`, 'Worth checking whether Amazon or the supplier came up short.'].join('\n');
 }
 
-export function costChangeCard({ shipment, marketplace, code, before, after, currency, status, reason }) {
-  const pct = D(after).minus(D(before)).div(D(before)).times(100);
-  return [
-    `💷 ${code} ${marketplace} in ${shipment}: landing cost ${unit(before, currency)} → ${unit(after, currency)} (${pct.gt(0) ? '+' : ''}${pct.toFixed(1)}%)`,
-    reason ? reason : null,
-    `Now ${statusWords(status)}.`,
-  ]
-    .filter(Boolean)
-    .join('\n');
-}
-
 function statusWords(status) {
   return { final: 'final', count_pending: 'awaiting Amazon count', estimated: 'delivery estimated', provisional: 'deposit only', incomplete: 'incomplete' }[status] || status;
 }

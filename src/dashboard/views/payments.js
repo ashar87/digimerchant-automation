@@ -203,6 +203,7 @@ export function savePayment(ctx) {
   if (wise) ctx.db.prepare('UPDATE wise_transfers SET payment_id = ? WHERE id = ?').run(payment.id, wise);
   const bills = allocations.filter((a) => a.type === 'bill').map((a) => a.target);
   if (bills.length) queueBillCards(ctx.db, bills, before);
+  ctx.change = `Payment ${payment.id}${payment.reference ? ` (${payment.reference})` : ''} ${existing ? 'changed' : 'saved'}`;
   const firstOrder = allocations.find((a) => a.type === 'order');
   return { redirect: `${firstOrder ? `/orders/${enc(firstOrder.target)}` : '/payments'}?ok=${enc(`Payment ${payment.id} saved.`)}` };
 }

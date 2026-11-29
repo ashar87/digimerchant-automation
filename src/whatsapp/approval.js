@@ -133,12 +133,14 @@ export function createApprovalFlow(client) {
       // …or one of the dashboard's questions (link this shipment to a PO?)
       const card = findByWaMessage(store.landingDb(), messageKey(quoted.id));
       if (card?.needs_reply) {
-        const parsed = parseVerb(body);
+        // Sellerboard change cards also take W: wait until Amazon closes the shipment.
+        const wait = card.payload?.wait && /^(w|wait)$/i.test(body);
+        const parsed = wait ? { verb: 'w' } : parseVerb(body);
         if (!parsed || parsed.verb === 'e') {
-          await send(`Didn't catch that. Reply *Y* or *N* to #${card.id}.`);
+          await send(`Didn't catch that. Reply *Y*${card.payload?.wait ? ', *W*' : ''} or *N* to #${card.id}.`);
           return true;
         }
-        await answerCard(card, parsed.verb === 'y' ? 'Y' : 'N');
+        await answerCard(card, parsed.verb.toUpperCase());
         return true;
       }
     }
@@ -259,7 +261,8 @@ const HELP = `*Commands* (type these to yourself)
 *Y A3* / *N A3* — decide a card by its ref without replying
 *Y all* / *N all* — clear the whole pending queue
 *pending* — list everything awaiting your call
-*Y #12* / *N #12* — answer a dashboard question (or reply to it with Y / N)`;
+*Y #12* / *N #12* — answer a dashboard question (or reply to it with Y / N)
+*W #12* — on a Sellerboard change: wait until Amazon closes the shipment`;
 
 function parseVerb(text) {
   const t = text.trim();

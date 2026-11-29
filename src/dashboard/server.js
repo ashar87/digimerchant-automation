@@ -15,7 +15,7 @@ import { config, ROOT } from '../config.js';
 import { openLandingDb, loadLedger } from '../landing/store.js';
 import { seedTaskRefs, whatsappRefCounter } from '../tasks/board.js';
 import { createSpApi, spApiConfigured } from '../amazon/spapi.js';
-import { refreshSellerboardTasks } from '../sellerboard/tasks.js';
+import { noticeChanges } from '../sellerboard/tasks.js';
 import { geminiInvoiceReader } from '../invoices/model.js';
 import { geminiBillReader } from '../bills/read.js';
 import { createWise, wiseConfigured } from '../wise/client.js';
@@ -120,12 +120,13 @@ async function handle({ db, spapi, invoiceReader, billReader, wise, qbo, people 
   };
 
   const out = await route.handler(ctx);
-  // Any save can change what Sellerboard should hold (a receive date, a cost), so the
-  // to-do list is brought up to date after each one. It never fails the save.
+  // Any save can move a landing cost or what Sellerboard should hold (a payment, a
+  // receive date, a rate), so each one is followed by a message saying what moved
+  // and what to change in Sellerboard. It never fails the save.
   if (req.method === 'POST') {
     try {
       ctx.fresh();
-      refreshSellerboardTasks(db, ctx.data);
+      noticeChanges(db, { ...ctx.data, reason: whatWasSaved(url.pathname, actor, ctx.change) });
     } catch (err) {
       console.error('[dashboard] Sellerboard list:', err);
     }
@@ -135,6 +136,22 @@ async function handle({ db, spapi, invoiceReader, billReader, wise, qbo, people 
   if (Buffer.isBuffer(out?.body)) return send(res, 200, out.body, out.type, out.headers);
   const inboxCount = inboxItems(ctx).filter((i) => i.count).length;
   send(res, out.status || 200, layout({ title: out.title, path: url.pathname, actor, inboxCount, flash: url.searchParams.get('ok'), body: out.body }));
+}
+
+const AREAS = { payments: 'Payment', bills: 'Courier bill', orders: 'Order', shipments: 'Shipment', products: 'Product', settings: 'Settings', wise: 'Wise transfers', invoices: 'Invoice', files: 'Files' };
+
+/** "Payment P12 saved by Ashar": the cause shown on a cost or Sellerboard message. */
+export function whatWasSaved(pathname, actor, change = null) {
+  const by = actor ? ` by ${actor}` : '';
+  if (change) return `${change}${by}`;
+  const [area, id, sub] = pathname.split('/').filter(Boolean).map((x) => decodeURIComponent(x));
+  const done = pathname.endsWith('/delete') ? 'deleted' : 'saved';
+  if (area === 'orders' && sub === 'invoices') return `Invoice on ${id} ${done}${by}`;
+  if (area === 'orders' && sub === 'write-offs') return `Write-off on ${id} ${done}${by}`;
+  const what = AREAS[area];
+  if (!what) return `A change on the dashboard${by}`;
+  const named = id && !['drafts', 'upload', 'fetch', 'suppliers'].includes(id) ? ` ${id}` : '';
+  return `${what}${named} ${done}${by}`;
 }
 
 /** config/people.json: Tailscale login → name. Lower-cased logins; every name must be one of ACTORS. */

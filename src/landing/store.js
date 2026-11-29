@@ -365,6 +365,13 @@ function migrate(db) {
   add('invoices', 'supplier', 'TEXT'); // when an invoice on the PO is from a different supplier
   add('invoice_drafts', 'message_id', 'TEXT'); // the WhatsApp message it came in, so a reply to it is known as a corrected version
   add('bill_drafts', 'message_id', 'TEXT');
+  // Sellerboard: the figures Ashar was last asked to change it to (date|units|cost),
+  // so he's asked once per change; and 1 = he said wait until Amazon closes it.
+  if (!has('sellerboard_batches', 'asked_key')) {
+    add('sellerboard_batches', 'asked_key', 'TEXT');
+    db.exec("UPDATE sellerboard_batches SET asked_key = batch_date || '|' || units || '|' || cost WHERE state = 'update'");
+  }
+  add('sellerboard_batches', 'wait_close', 'INTEGER');
 
   // Courier bill lines gained the 'onward' kind (goods sent to a 3PL or home, FBA
   // shipment later). SQLite can't alter a CHECK, so the table is rebuilt once.

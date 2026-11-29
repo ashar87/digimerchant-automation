@@ -1,22 +1,19 @@
 /**
  * A card when a courier bill turns delivery estimates into billed costs. That
  * happens when the bill and its payment are both on file, so it's checked
- * after either is saved. Other moves over 2% get the usual cost-change card.
+ * after either is saved. The landing costs it moves, and what to change in
+ * Sellerboard, come in the dashboard's message after the save.
  */
 import { loadLedger } from '../landing/store.js';
 import { computeLandingCosts } from '../landing/engine.js';
 import { fmt4 } from '../landing/money.js';
 import { enqueue } from './outbox.js';
-import { queueCostChanges } from './costs.js';
-import { refreshSellerboardTasks } from '../sellerboard/tasks.js';
 
 export function queueBillCards(db, billIds, before) {
   const ledger = loadLedger(db);
   const after = computeLandingCosts(ledger);
-  const touched = new Set();
   for (const bill of ledger.courierBills.filter((b) => billIds.includes(b.id))) {
     const ids = new Set(bill.lines.map((l) => l.shipment).filter(Boolean));
-    ids.forEach((id) => touched.add(id));
     const changes = after.shipments
       .filter((s) => ids.has(s.id) && s.delivery.basis === 'billed')
       .map((s) => {
@@ -35,6 +32,4 @@ export function queueBillCards(db, billIds, before) {
       });
     }
   }
-  queueCostChanges(db, after, { skipShipments: touched, reason: 'After a courier bill or payment was entered.' });
-  refreshSellerboardTasks(db, { ledger, result: after });
 }

@@ -1,43 +1,37 @@
 /**
- * Tells you when a batch's landing cost moves by more than 2% from what it
- * was last reported at: a count arriving, a courier bill replacing an
- * estimate, a corrected rate. Smaller moves are rounding noise.
+ * Which batches' landing costs have moved since they were last looked at: a
+ * payment, a courier bill replacing an estimate, a count arriving, a corrected
+ * rate. A move counts when Sellerboard would show it, at 2 decimals; the card
+ * that reports it (with what to do in Sellerboard) is put together in
+ * sellerboard/tasks.js, so one save sends one message.
  */
 import { D } from '../landing/money.js';
-import { enqueue } from './outbox.js';
-import { costChangeCard } from './cards.js';
 
-export const COST_CHANGE_THRESHOLD = D('0.02');
+const cents = (v) => D(v).toFixed(2);
 
 /**
- * Compares every batch with its snapshot, queues a card for real changes,
- * then moves the snapshots on. The first time a batch is seen it is recorded
- * silently. Returns the number of cards queued.
+ * Compares every batch with its snapshot, then moves the snapshots on. The
+ * first time a batch is seen it is recorded silently. Batches on
+ * `skipShipments` are recorded without being reported (their move is
+ * explained elsewhere, such as the shipment-closed card).
+ * Returns [{ batch, before, after }], before and after being 4dp Decimals.
  */
-export function queueCostChanges(db, result, { skipShipments = new Set(), reason = null } = {}) {
-  const get = db.prepare('SELECT landing, status FROM batch_snapshots WHERE shipment = ? AND product = ?');
+export function takeCostMoves(db, result, { skipShipments = new Set() } = {}) {
+  const get = db.prepare('SELECT landing FROM batch_snapshots WHERE shipment = ? AND product = ?');
   const put = db.prepare('INSERT INTO batch_snapshots (shipment, product, landing, status, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(shipment, product) DO UPDATE SET landing = excluded.landing, status = excluded.status, at = excluded.at');
   const at = new Date().toISOString();
-  let queued = 0;
+  const moves = [];
 
   db.transaction(() => {
     for (const b of result.batches) {
       if (b.landingCost === null) continue;
       const snap = get.get(b.shipment, b.product);
       const before = snap?.landing ? D(snap.landing) : null;
-      if (before && before.gt(0) && !skipShipments.has(b.shipment)) {
-        const change = b.landingCost.minus(before).abs().div(before);
-        if (change.gt(COST_CHANGE_THRESHOLD)) {
-          const id = enqueue(db, {
-            kind: 'cost_change',
-            dedupeKey: `cost:${b.shipment}:${b.product}:${b.landingCost.toFixed(4)}`,
-            text: costChangeCard({ shipment: b.shipment, marketplace: b.marketplace, code: b.code || b.product, before, after: b.landingCost, currency: b.currency, status: b.status, reason }),
-          });
-          if (id) queued++;
-        }
+      if (before && before.gt(0) && !skipShipments.has(b.shipment) && cents(before) !== cents(b.landingCost)) {
+        moves.push({ batch: b, before, after: b.landingCost });
       }
       put.run(b.shipment, b.product, b.landingCost.toString(), b.status, at);
     }
   })();
-  return queued;
+  return moves;
 }

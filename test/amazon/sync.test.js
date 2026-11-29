@@ -111,7 +111,7 @@ test('a SKU that isn’t in the product list is reported, not guessed', async ()
   assert.equal(db.prepare('SELECT sku FROM amazon_unmapped').get().sku, 'MYSTERY');
 });
 
-test('a landing cost moving more than 2% after a sync gets a card; the first sighting doesn’t', async () => {
+test('a landing cost moving after a sync gets a message; the first sighting doesn’t', async () => {
   const db = setup();
   // First sync records the cost silently.
   await syncAmazon({ db, discover: true, client: recordedSpApi({ shipments: { UK: [shipment('FBA1', 'RECEIVING')] }, items: { FBA1: [item('SKU-A', 1000, 500)] } }) });
@@ -122,7 +122,7 @@ test('a landing cost moving more than 2% after a sync gets a card; the first sig
   saveLedger(db, { payments: [ledger.payments[0]] }, { actor: 'test' });
   await syncAmazon({ db, discover: true, client: recordedSpApi({ shipments: { UK: [shipment('FBA1', 'RECEIVING')] }, items: { FBA1: [item('SKU-A', 1000, 800)] } }) });
   const card = unsent(db).find((c) => c.kind === 'cost_change');
-  assert.match(card.text, /A UK in FBA1: landing cost £1\.1000 → £1\.2000 \(\+9\.1%\)/);
+  assert.match(card.text, /^💷 Landing cost moved: after the Amazon sync\n\nA UK · FBA1 \(Receiving\)\nLanding cost £1\.1000 → £1\.2000 \(\+9\.1%\)\nNot in Sellerboard yet: the Add card has the new cost\./);
 });
 
 test('a shipment named with two POs links each product to the order that has it', async () => {
