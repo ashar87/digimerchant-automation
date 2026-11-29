@@ -1,7 +1,7 @@
 import { html } from '../html.js';
 import { ACCOUNTS, buildFeed, toXlsx, PAGE_COLUMNS } from '../../sellerboard/feed.js';
 import { readSellerboardExport, saveCatalog, loadCatalog } from '../../sellerboard/catalog.js';
-import { sellerboardTasks, sellerboardTask, markSellerboardDone } from '../../sellerboard/tasks.js';
+import { sellerboardTasks, sellerboardTask, markSellerboardDone, keepSellerboardAsIs, keptAsIs } from '../../sellerboard/tasks.js';
 import { fmtRmb, D } from '../../landing/money.js';
 import { HttpError } from '../errors.js';
 import { enc } from './common.js';
@@ -28,14 +28,18 @@ export function doneForm(t, back) {
   return html`<form class="inline" method="post" action="/sellerboard/done"><input type="hidden" name="shipment" value="${t.shipment}"><input type="hidden" name="product" value="${t.product}"><input type="hidden" name="back" value="${back}"><button title="It’s in Sellerboard with these figures">Done</button></form>`;
 }
 
+function keepForm(t, back) {
+  return html`<form class="inline" method="post" action="/sellerboard/keep"><input type="hidden" name="shipment" value="${t.shipment}"><input type="hidden" name="product" value="${t.product}"><input type="hidden" name="back" value="${back}"><button class="ghost" title="Sellerboard keeps what it has; you’re asked again only if the figures move again">Leave as is</button></form>`;
+}
+
 function taskTable(tasks, { done = false } = {}) {
   return html`<div class="card scroll"><table><thead><tr><th>SKU</th><th>Marketplace</th><th>Shipment</th><th>Batch date</th><th class="n">Units</th><th class="n">Cost</th><th>${done ? 'Added' : ''}</th></tr></thead><tbody>
 ${tasks.map((t) => {
   const behind = done && !same(t.entered, t.target);
   return html`<tr><td>${t.sku}</td><td>${t.marketplace}</td><td><a href="/shipments/${enc(t.shipment)}">${t.shipment}</a></td><td>${t.target.date}</td><td class="n">${fmtRmb(D(t.target.units))}</td><td class="n">${money(t.account, t.target.cost)}</td>
 <td class="small">${done
-    ? html`${t.done_at ? `${t.done_at.slice(0, 10)} by ${t.done_by}` : ''}${behind ? html`<div class="muted">Sellerboard has ${sellerboardHas(t)}. You’ll be asked to change it once Amazon closes the shipment.</div>` : ''}`
-    : html`${t.state === 'update' && t.entered ? html`<span class="muted">Sellerboard has ${sellerboardHas(t)}</span> ` : ''}${doneForm(t, '/sellerboard')}`}</td></tr>`;
+    ? html`${t.done_at ? `${t.done_at.slice(0, 10)} by ${t.done_by}` : ''}${behind ? html`<div class="muted">Sellerboard has ${sellerboardHas(t)}${keptAsIs(t) ? '; you chose to leave it' : ''}.</div>` : ''}`
+    : html`${t.state === 'update' && t.entered ? html`<span class="muted">Sellerboard has ${sellerboardHas(t)}${t.waiting ? '; waiting for Amazon to close the shipment' : ''}</span> ` : ''}${doneForm(t, '/sellerboard')}${t.state === 'update' ? keepForm(t, '/sellerboard') : ''}`}</td></tr>`;
 })}
 </tbody></table></div>`;
 }
@@ -60,7 +64,7 @@ export function sellerboardPage(ctx) {
   const done = tasks.filter((t) => t.state === 'done');
   const body = html`
 <h1>Sellerboard</h1>
-<p class="sub">Sellerboard can’t import costs by itself, so batches are typed in by hand: in Sellerboard, the product’s cost of goods, by batch. When Amazon starts receiving a shipment you get a WhatsApp message with the figures; once it’s in, reply Y or press Done here. If the cost, units or date change by the time Amazon closes the shipment, you’re asked to update it.</p>
+<p class="sub">Sellerboard can’t import costs by itself, so batches are typed in by hand: in Sellerboard, the product’s cost of goods, by batch. When Amazon starts receiving a shipment you get a WhatsApp message with the figures; once it’s in, reply Y or press Done here. If the cost, units or date change after that (a payment, a courier bill, a rate, Amazon’s count), you get a message saying what changed and why: reply Y once it’s changed, W to wait until Amazon closes the shipment, or N to leave Sellerboard as it is.</p>
 
 <h2>To add (${toAdd.length})</h2>
 ${toAdd.length ? taskTable(toAdd) : html`<p class="muted">Nothing to add.</p>`}
@@ -144,4 +148,15 @@ export function sellerboardDone(ctx) {
   if (t.state === 'done') return { redirect: `${back}${back.includes('?') ? '&' : '?'}ok=${enc(`${t.sku} ${t.shipment} was already marked as in Sellerboard.`)}` };
   markSellerboardDone(ctx.db, { shipment, product, actor: ctx.actor });
   return { redirect: `${back}${back.includes('?') ? '&' : '?'}ok=${enc(`${t.sku} ${t.shipment}: marked as in Sellerboard (${money(t.account, t.target.cost)}, ${fmtRmb(D(t.target.units))} units).`)}` };
+}
+
+export function sellerboardKeep(ctx) {
+  const shipment = String(ctx.form.get('shipment') || '');
+  const product = String(ctx.form.get('product') || '');
+  const asked = String(ctx.form.get('back') || '');
+  const back = asked.startsWith('/') && !asked.startsWith('//') ? asked : '/sellerboard';
+  const t = sellerboardTask(ctx.db, shipment, product);
+  if (!t || t.state !== 'update') throw new HttpError(400, `${shipment} has nothing to change in Sellerboard.`);
+  keepSellerboardAsIs(ctx.db, { shipment, product, actor: ctx.actor });
+  return { redirect: `${back}${back.includes('?') ? '&' : '?'}ok=${enc(`${t.sku} ${t.shipment}: Sellerboard left as it is (${sellerboardHas(t)}).`)}` };
 }

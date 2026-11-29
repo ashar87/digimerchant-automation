@@ -11,7 +11,12 @@ import { unsent, markSent } from './outbox.js';
 /** The card with its answer line: "Reply Y #12 or N #12", replacing the generic one. */
 export function withAnswerLine(card) {
   const lines = card.text.split('\n').filter((l) => !/^reply y\b/i.test(l.trim()));
-  if (card.payload?.action === 'sellerboard') return [...lines, `Reply *Y #${card.id}* once it’s in Sellerboard, or tick it on the dashboard.`].join('\n');
+  const p = card.payload;
+  if (p?.action === 'sellerboard' && p.state === 'update') {
+    const wait = p.wait ? `, *W #${card.id}* to wait until Amazon closes the shipment,` : '';
+    return [...lines, `Reply *Y #${card.id}* once it’s changed in Sellerboard${wait} or *N #${card.id}* to leave Sellerboard as it is.`].join('\n');
+  }
+  if (p?.action === 'sellerboard') return [...lines, `Reply *Y #${card.id}* once it’s in Sellerboard, or tick it on the dashboard.`].join('\n');
   return [...lines, `Reply *Y #${card.id}* or *N #${card.id}*, or answer this message with Y or N.`].join('\n');
 }
 
@@ -44,10 +49,10 @@ export async function deliverOutbox(db, send, { limit = 20 } = {}) {
   return sent;
 }
 
-/** "Y #12", "n#12", "#12 yes" → { id: 12, verb: 'Y' }; anything else → null. */
+/** "Y #12", "n#12", "#12 yes", "W #12" (wait) → { id: 12, verb: 'Y' }; anything else → null. */
 export function parseCardAnswer(body) {
-  const m = String(body).trim().match(/^(?:(y|yes|n|no)\s*#(\d+)|#(\d+)\s*(y|yes|n|no))$/i);
+  const m = String(body).trim().match(/^(?:(y|yes|n|no|w|wait)\s*#(\d+)|#(\d+)\s*(y|yes|n|no|w|wait))$/i);
   if (!m) return null;
-  const verb = (m[1] || m[4]).toLowerCase().startsWith('y') ? 'Y' : 'N';
+  const verb = (m[1] || m[4]).charAt(0).toUpperCase();
   return { id: Number(m[2] || m[3]), verb };
 }

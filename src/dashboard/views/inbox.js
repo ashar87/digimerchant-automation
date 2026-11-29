@@ -41,8 +41,9 @@ export function inboxItems(ctx) {
   const sync = lastSync(ctx.db);
   if (sync && !sync.ok) items.push({ tone: 'error', title: `The last Amazon check failed: ${(sync.summary.errors || []).join('; ')}`, href: '/shipments', count: true });
   // Sellerboard batches are listed from the to-do list itself, so they stay until done
-  // however the WhatsApp card was answered.
-  for (const t of sellerboardTasks(ctx.db).filter((x) => x.state !== 'done')) {
+  // however the WhatsApp card was answered. One waiting for Amazon to close its
+  // shipment (W) is left off until then: it's on the Sellerboard page.
+  for (const t of sellerboardTasks(ctx.db).filter((x) => x.state !== 'done' && !x.waiting)) {
     items.push({ tone: 'warning', title: `${t.state === 'add' ? 'Add to' : 'Update in'} Sellerboard: ${t.sku} ${t.marketplace} · ${t.shipment}`, detail: sellerboardDetail(t), href: '/sellerboard', sellerboard: t, count: true });
   }
   for (const card of awaitingReply(ctx.db).filter((c) => c.payload?.action !== 'sellerboard')) {
