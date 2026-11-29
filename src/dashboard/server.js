@@ -20,6 +20,8 @@ import { geminiInvoiceReader } from '../invoices/model.js';
 import { geminiBillReader } from '../bills/read.js';
 import { createWise, wiseConfigured } from '../wise/client.js';
 import { qboConfigured, qboFromConfig } from '../quickbooks/client.js';
+import { createTrello, trelloConfigured } from '../trello/client.js';
+import { runTrelloSync } from '../trello/sync.js';
 import { computeLandingCosts } from '../landing/engine.js';
 import { layout, raw, APP_JS } from './html.js';
 import { inboxItems } from './views/inbox.js';
@@ -261,4 +263,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   createDashboard({ db, spapi, invoiceReader, billReader, wise, qbo, people }).listen(port, '127.0.0.1', () => {
     console.log(`Landing-cost dashboard: http://127.0.0.1:${port}  (database ${config.landingDbPath}${people ? `; Tailscale sign-in for ${Object.values(people).join(', ')}` : ''})`);
   });
+  // The task board copied to Atif's Trello board, every minute.
+  if (trelloConfigured(config.trello)) {
+    const trello = createTrello(config.trello);
+    const run = () => runTrelloSync(db, trello);
+    setTimeout(run, 5_000);
+    setInterval(run, 60_000).unref?.();
+    console.log(`Trello: tasks copied to board ${config.trello.boardId} every minute.`);
+  }
 }

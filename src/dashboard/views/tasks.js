@@ -6,6 +6,7 @@ import { enc, poOptions } from './common.js';
 import { versionField, assertFresh } from '../versions.js';
 import { today, shortDate } from '../../util/time.js';
 import { config } from '../../config.js';
+import { trelloCardFor, lastTrelloSync } from '../../trello/sync.js';
 import { STATUSES, PEOPLE, PRIORITIES, DONE_DAYS, statusLabel, listTasks, getTask, saveTask, deleteTask, nextTaskRef, taskHistory, tasksForPo } from '../../tasks/board.js';
 
 const FILTERS = ['assignee', 'source', 'overdue', 'q'];
@@ -31,7 +32,7 @@ function readFilters(url) {
   const p = url.searchParams;
   return {
     assignee: PEOPLE.includes(p.get('assignee')) ? p.get('assignee') : '',
-    source: ['whatsapp', 'manual'].includes(p.get('source')) ? p.get('source') : '',
+    source: ['whatsapp', 'manual', 'trello'].includes(p.get('source')) ? p.get('source') : '',
     overdue: p.get('overdue') === '1' ? '1' : '',
     q: (p.get('q') || '').trim(),
   };
@@ -69,6 +70,7 @@ function taskMeta(t, day) {
   if (t.priority === 'high') bits.push(html`<span class="badge warn">High</span>`);
   if (t.po) bits.push(html`<a href="/orders/${enc(t.po)}">${t.po}</a>`);
   if (t.source === 'whatsapp') bits.push(html`<span>WhatsApp</span>`);
+  if (t.source === 'trello') bits.push(html`<span>Trello</span>`);
   return html`<div class="t-meta small muted">${bits.map((b, i) => html`${i ? ' · ' : ''}${b}`)}</div>`;
 }
 
@@ -105,11 +107,12 @@ export function boardPage(ctx) {
   const body = html`
 <h1>Tasks</h1>
 <p class="sub">From WhatsApp once approved, or added here. Done tasks stay on the board for ${DONE_DAYS} days.</p>
+${trelloNote(ctx.db)}
 <p><a class="button" href="/tasks/new">Add a task</a></p>
 <details class="filters-box"${filtered ? html` open` : ''}><summary>${filtered ? 'Filters (on)' : 'Filter or search'}</summary>
 <form class="filters card" method="get" action="/tasks">
   <div><label for="f-assignee">Assigned to</label>${select('assignee', [{ value: '', label: 'Anyone' }, ...PEOPLE], f.assignee, { attrs: 'id="f-assignee"' })}</div>
-  <div><label for="f-source">From</label>${select('source', [{ value: '', label: 'Anywhere' }, { value: 'whatsapp', label: 'WhatsApp' }, { value: 'manual', label: 'Added here' }], f.source, { attrs: 'id="f-source"' })}</div>
+  <div><label for="f-source">From</label>${select('source', [{ value: '', label: 'Anywhere' }, { value: 'whatsapp', label: 'WhatsApp' }, { value: 'manual', label: 'Added here' }, { value: 'trello', label: 'Trello' }], f.source, { attrs: 'id="f-source"' })}</div>
   <div><label for="f-q">Search</label><input id="f-q" name="q" value="${f.q}" type="search"></div>
   <label class="check"><input type="checkbox" name="overdue" value="1"${f.overdue ? html` checked` : ''}> Overdue only</label>
   <input type="hidden" name="col" value="${col}">
@@ -165,7 +168,7 @@ const when = (iso) => new Date(iso).toLocaleString('en-GB', { timeZone: config.t
 function historyList(db, ref) {
   const trail = taskHistory(db, ref);
   const lines = trail.map((a, i) => {
-    if (a.action === 'create' || i === 0) return { ...a, what: a.task?.source === 'whatsapp' ? 'Added from WhatsApp' : 'Added' };
+    if (a.action === 'create' || i === 0) return { ...a, what: { whatsapp: 'Added from WhatsApp', trello: 'Added on Trello' }[a.task?.source] || 'Added' };
     const prev = trail[i - 1].task || {};
     const changes = FIELDS.filter(([k]) => (prev[k] ?? null) !== (a.task?.[k] ?? null)).map(([k, label, fmt]) => `${label}: ${fmt ? fmt(prev[k]) : prev[k] || 'none'} → ${fmt ? fmt(a.task?.[k]) : a.task?.[k] || 'none'}`);
     if ((prev.notes ?? null) !== (a.task?.notes ?? null)) changes.push('Notes changed');
@@ -186,11 +189,14 @@ export function taskPage(ctx) {
   const source =
     t.source === 'whatsapp'
       ? html`<div class="card small"><b>From WhatsApp</b>${t.sourceChat ? html` · ${t.sourceChat}` : ''}${t.sourceQuote ? html`<blockquote class="muted">“${t.sourceQuote}”</blockquote>` : ''}</div>`
-      : '';
+      : t.source === 'trello'
+        ? html`<div class="card small"><b>Added on Trello</b></div>`
+        : '';
+  const card = trelloCardFor(ctx.db, t.ref);
   return {
     title: `${t.ref} · ${t.title}`,
     body: html`<p class="muted small"><a href="/tasks">Tasks</a></p><h1>${t.title} <span class="muted small">${t.ref}</span></h1>
-${source}${taskForm(ctx, t)}${historyList(ctx.db, t.ref)}
+${source}${card?.url ? html`<p class="small"><a href="${card.url}" target="_blank" rel="noopener">Open the card on Trello</a></p>` : ''}${taskForm(ctx, t)}${historyList(ctx.db, t.ref)}
 <p><a class="danger-link" href="/tasks/${enc(t.ref)}/delete">Delete this task…</a></p>`,
   };
 }
@@ -247,6 +253,16 @@ export function deleteTaskForm(ctx) {
   return { redirect: `/tasks?ok=${enc(`${t.ref} deleted.`)}` };
 }
 
+/** A line under the board's heading once Trello is set up: where Atif sees it, and whether the copy is working. */
+function trelloNote(db) {
+  const s = lastTrelloSync(db);
+  if (!s) return '';
+  const board = s.boardUrl ? html`<a href="${s.boardUrl}" target="_blank" rel="noopener">Trello</a>` : 'Trello';
+  return s.ok
+    ? html`<p class="muted small">Copied to ${board} for Atif every minute (last ${when(s.at)}). His moves, comments and new cards come back here.</p>`
+    : html`<p class="small"><span class="badge bad">Trello</span> The copy to ${board} has been failing since ${when(s.since || s.at)}: ${s.error}</p>`;
+}
+
 /** "Tasks for this PO", on the order page. */
 export function poTasksSection(ctx, po) {
   const day = today();
@@ -265,6 +281,11 @@ export function inboxTaskItems(db) {
   const fresh = open.filter((t) => t.status === 'new');
   const items = [];
   if (overdue.length) items.push({ tone: 'error', title: `${overdue.length} overdue task${overdue.length === 1 ? '' : 's'}: ${overdue.slice(0, 3).map((t) => `${t.ref} ${t.title}`).join('; ')}${overdue.length > 3 ? '…' : ''}`, href: '/tasks?overdue=1', count: true });
+  const trello = lastTrelloSync(db);
+  // A blip is retried a minute later; only say so once it's been failing a while.
+  if (trello && !trello.ok && Date.now() - new Date(trello.since || trello.at).getTime() > 15 * 60e3) {
+    items.push({ tone: 'error', title: `Tasks aren't reaching Trello: ${trello.error}`, href: '/tasks', count: true });
+  }
   if (fresh.length) items.push({ tone: 'info', title: `${fresh.length} new task${fresh.length === 1 ? '' : 's'} not started yet`, href: '/tasks?col=new', count: false });
   return items;
 }

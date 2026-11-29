@@ -297,6 +297,17 @@ CREATE TABLE IF NOT EXISTS tasks (
   done_at      TEXT
 );
 
+-- Tasks copied to Trello for Atif (src/trello/sync.js): which card is which task,
+-- and what was last written to it, so a change made on Trello can be told apart
+-- from one made here.
+CREATE TABLE IF NOT EXISTS trello_cards (
+  ref       TEXT PRIMARY KEY,
+  card_id   TEXT NOT NULL UNIQUE,
+  url       TEXT,
+  pushed    TEXT NOT NULL,
+  synced_at TEXT NOT NULL
+);
+
 -- Documents attached to records (src/files/attachments.js); files under data/files.
 CREATE TABLE IF NOT EXISTS attachments (
   id          INTEGER PRIMARY KEY,
