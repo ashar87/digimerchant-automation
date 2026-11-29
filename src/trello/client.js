@@ -24,14 +24,19 @@ export function createTrello({ key, token, boardId, fetch = globalThis.fetch }) 
     return res.json();
   }
 
+  // The address bar's short id works for reading a board, but making a list or
+  // label on it needs the board's full id.
+  let fullId = null;
+  const idBoard = async () => (fullId ??= (await call('GET', `/boards/${boardId}`, { fields: 'id' }))?.id || boardId);
+
   return {
     boardId,
     board: () => call('GET', `/boards/${boardId}`, { fields: 'id,name,url' }),
     lists: () => call('GET', `/boards/${boardId}/lists`, { filter: 'open', fields: 'id,name,pos' }),
-    createList: (name, pos = 'bottom') => call('POST', '/lists', { name, idBoard: boardId, pos }),
+    createList: async (name, pos = 'bottom') => call('POST', '/lists', { name, idBoard: await idBoard(), pos }),
     renameList: (id, name) => call('PUT', `/lists/${id}`, { name }),
     labels: () => call('GET', `/boards/${boardId}/labels`, { fields: 'id,name,color', limit: 100 }),
-    createLabel: (name, color) => call('POST', '/labels', { name, color, idBoard: boardId }),
+    createLabel: async (name, color) => call('POST', '/labels', { name, color, idBoard: await idBoard() }),
     /** Open cards on the board. */
     cards: () => call('GET', `/boards/${boardId}/cards/open`, { fields: 'id,name,desc,idList,idLabels,due,closed,shortUrl' }),
     /** One card, archived or not; null once it's deleted. */
