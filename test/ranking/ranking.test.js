@@ -8,7 +8,7 @@ import { runRankChecks, rankingItems } from '../../src/ranking/run.js';
 import { Refused } from '../../src/ranking/amazon.js';
 import { unsent } from '../../src/notify/outbox.js';
 import { createDashboard } from '../../src/dashboard/server.js';
-import { standing } from '../../src/dashboard/views/rankings.js';
+import { standing, byKeyword } from '../../src/dashboard/views/rankings.js';
 
 const at = (rank, page = Math.ceil(rank / 48)) => ({ outcome: 'found', rank, page, asin: 'A', searched: 144 });
 const gone = (searched = 144) => ({ outcome: 'not_found', searched, asin: 'A' });
@@ -200,6 +200,20 @@ test('standing: latest, previous and a week ago, ignoring checks that failed', (
   assert.deepEqual([s.latest.rank, s.previous.rank, s.weekAgo.rank, !!s.failed], [2, 3, 7, true]);
 });
 
+test('the table groups products under each keyword, best place first', () => {
+  const r = (keyword, code, latest, active = true) => ({ k: { keyword, code, active }, s: { latest } });
+  const found = (rank) => ({ outcome: 'found', rank });
+  const groups = byKeyword([
+    r('gold leaf', 'PAUSED', found(1), false),
+    r('gold leaf', 'NEW', null),
+    r('gold leaf', 'OUT', { outcome: 'not_found', rank: null }),
+    r('gold leaf', 'B', found(12)),
+    r('edible gold', 'A', found(3)),
+    r('gold leaf', 'A', found(5)),
+  ]);
+  assert.deepEqual(groups.map((g) => [g.keyword, g.rows.map((x) => x.k.code)]), [['edible gold', ['A']], ['gold leaf', ['A', 'B', 'OUT', 'NEW', 'PAUSED']]]);
+});
+
 test('the page: add, look, pause and remove', async () => {
   const db = setup();
   const server = createDashboard({ db });
@@ -218,6 +232,7 @@ test('the page: add, look, pause and remove', async () => {
     await run(db, amazon({ 'UK|gold leaf': { B0GOLD: 12 } }), 2);
     const page = await get('/rankings');
     assert.match(page, /#12/);
+    assert.equal(page.match(/<tr class="group">/g).length, 2, 'two products on “gold leaf” share one heading');
     assert.match(page, /Page 2, place 2/);
     assert.match(page, /▼ 11/);
     assert.match(page, /No ASIN/);
