@@ -305,6 +305,7 @@ th{font-weight:600;color:var(--muted);font-size:12px;text-transform:uppercase;le
 td:first-child{white-space:nowrap}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 tr.total td{font-weight:600}
+tr.group th{padding-top:16px;color:var(--ink);font-size:15px;text-transform:none;letter-spacing:0;overflow-wrap:anywhere}tr.group th a{margin-left:8px;font-weight:400}
 .badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
 .ok{background:var(--ok-bg);color:var(--ok)}.wait{background:var(--wait-bg);color:var(--wait)}.est{background:var(--est-bg);color:var(--est)}
 .warn{background:var(--warn-bg);color:var(--warn)}.bad{background:var(--bad-bg);color:var(--bad)}
@@ -372,6 +373,7 @@ blockquote{margin:6px 0 0;padding-left:10px;border-left:3px solid var(--line)}
   table.stack td:first-child{font-weight:600;white-space:normal}
   table.stack td:empty{display:none}
   table.stack tr.total{background:var(--bg)}
+  table.stack tr.group{border:0;background:none;padding:10px 0 2px;margin:0}table.stack tr.group th{border:0;padding:0;font-size:17px}
   /* Card top line: what the row is (first column) on the left, its key figure on the right. */
   table.stack:not(.rows) tr{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:12px}
   table.stack:not(.rows) td{flex:0 0 100%}

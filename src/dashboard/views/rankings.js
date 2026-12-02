@@ -30,6 +30,22 @@ export function standing(checks, now = Date.now()) {
   };
 }
 
+/**
+ * One group per keyword, A to Z, with its products best place first: then the
+ * ones not in the results, not checked yet, and paused. Exported for tests.
+ */
+export function byKeyword(rows) {
+  const order = ({ k, s }) => (!k.active ? 3e6 : !s.latest ? 2e6 : s.latest.outcome === 'found' ? s.latest.rank : 1e6);
+  const groups = new Map();
+  for (const r of rows) {
+    if (!groups.has(r.k.keyword)) groups.set(r.k.keyword, []);
+    groups.get(r.k.keyword).push(r);
+  }
+  return [...groups]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([keyword, list]) => ({ keyword, rows: list.sort((a, b) => order(a) - order(b) || a.k.code.localeCompare(b.k.code)) }));
+}
+
 function delta(from, to) {
   if (!from || !to || from.asin !== to.asin) return html`<span class="muted">–</span>`;
   if (from.outcome !== to.outcome) return to.outcome === 'found' ? html`<span class="badge ok">▲ back in</span>` : html`<span class="badge bad">▼ dropped out</span>`;
@@ -123,12 +139,18 @@ export function rankingsPage(ctx) {
 
   const changeLine = ({ k, c, from }) => html`<li><div style="flex:1"><a href="/rankings/${k.id}">${k.code} ${k.marketplace} · ${k.keyword}</a><div class="muted small">${day(c.at)}: ${placeText(from)} → ${placeText(c)}</div></div>${move(from, c) > 0 ? html`<span class="badge bad">▼ Down</span>` : html`<span class="badge ok">▲ Up</span>`}</li>`;
 
-  const row = (k) => {
-    const history = checks.get(k.id) || [];
-    const s = standing(history, now);
-    return html`<tr${k.active ? '' : raw(' style="opacity:.55"')}><td>${k.code}</td><td><a href="/rankings/${k.id}">${k.keyword}</a>${k.active ? '' : html` <span class="badge wait">Paused</span>`}${k.asin ? '' : html`<div class="small"><a href="/products/${enc(k.product)}">No ASIN: add it so it can be checked</a></div>`}</td>
+  const row = ({ k, s, history }) => html`<tr${k.active ? '' : raw(' style="opacity:.55"')}><td><a href="/rankings/${k.id}">${k.code}</a>${k.active ? '' : html` <span class="badge wait">Paused</span>`}${k.asin ? '' : html`<div class="small"><a href="/products/${enc(k.product)}">No ASIN: add it so it can be checked</a></div>`}</td>
 <td class="n">${rankCell(s.latest)}</td><td>${pageCell(s.latest)}</td><td class="n">${delta(s.previous, s.latest)}</td><td class="n">${delta(s.weekAgo, s.latest)}</td><td>${sparkline(history, now)}</td>
 <td class="small muted">${s.latest ? day(s.latest.at) : ''}${s.failed ? html` <span class="badge warn" title="${s.failed.note || ''}">Not checked ${day(s.failed.at)}</span>` : ''}</td></tr>`;
+
+  const table = (m) => {
+    const rows = shown.filter((k) => k.marketplace === m).map((k) => {
+      const history = checks.get(k.id) || [];
+      return { k, history, s: standing(history, now) };
+    });
+    return html`<h2>${MARKETS[m].host.replace('www.', '')}</h2>
+<div class="card scroll"><table><thead><tr><th>Product</th><th class="n key">Place</th><th>Where</th><th class="n">Since last check</th><th class="n">In a week</th><th>30 days</th><th>Checked</th></tr></thead>
+${byKeyword(rows).map((g) => html`<tbody><tr class="group"><th colspan="7" scope="rowgroup">${g.keyword} <a class="small" href="${searchUrl(g.rows[0].k)}" target="_blank" rel="noopener noreferrer" aria-label="Search Amazon for ${g.keyword}">Search</a></th></tr>${g.rows.map(row)}</tbody>`)}</table></div>`;
   };
 
   const body = html`
@@ -140,9 +162,7 @@ ${all.length ? html`<div class="chip-filters">
 <div class="chips" role="group" aria-label="Product"><span class="chips-label">Product</span>${chip('All', !product, href(mkt, null), inMkt.length)}${[...new Set(all.map((k) => k.code))].sort().map((c) => chip(c, product === c, href(mkt, c), inMkt.filter((k) => k.code === c).length))}</div>
 </div>` : ''}
 ${changes.length ? html`<h2>Big changes in the last two weeks</h2><div class="card"><ul class="items">${changes.slice(0, 5).map(changeLine)}</ul>${changes.length > 5 ? html`<details class="small"><summary>${changes.length - 5} more</summary><ul class="items">${changes.slice(5, 60).map(changeLine)}</ul></details>` : ''}</div>` : ''}
-${MARKET_ORDER.filter((m) => shown.some((k) => k.marketplace === m)).map((m) => html`<h2>${MARKETS[m].host.replace('www.', '')}</h2>
-<div class="card scroll"><table><thead><tr><th>Product</th><th>Keyword</th><th class="n key">Place</th><th>Where</th><th class="n">Since last check</th><th class="n">In a week</th><th>30 days</th><th>Checked</th></tr></thead>
-<tbody>${shown.filter((k) => k.marketplace === m).map(row)}</tbody></table></div>`)}
+${MARKET_ORDER.filter((m) => shown.some((k) => k.marketplace === m)).map(table)}
 ${all.length ? '' : html`<p class="notice">No keywords yet. Add some below.</p>`}
 <h2 id="add">Add keywords</h2>
 <form class="card" method="post" action="/rankings">
