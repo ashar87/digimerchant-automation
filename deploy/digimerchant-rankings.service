@@ -1,0 +1,24 @@
+# /etc/systemd/system/digimerchant-rankings.service — run by the timer below.
+[Unit]
+Description=Digi Merchant: Amazon search rankings
+
+[Service]
+Type=oneshot
+User=digimerchant
+WorkingDirectory=/opt/digimerchant
+ExecStart=/usr/bin/node scripts/rank-check.js
+TimeoutStartSec=1h
+Environment=TZ=Europe/London
+Environment=HOME=/tmp
+Environment=PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+# A second Chromium beside WhatsApp's: if memory runs short, this is the one to go.
+Nice=10
+MemoryMax=1300M
+OOMScoreAdjust=500
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=digimerchant-rankings
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/opt/digimerchant/data

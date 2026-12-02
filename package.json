@@ -27,7 +27,8 @@
     "landing:backup": "node scripts/landing-backup.js",
     "wise:import": "node scripts/wise-import.js",
     "qb:rates": "node scripts/qb-rates.js",
-    "trello:setup": "node scripts/trello-setup.js"
+    "trello:setup": "node scripts/trello-setup.js",
+    "rank:check": "node scripts/rank-check.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.71.0",
@@ -38,6 +39,7 @@
     "dotenv": "^17.2.3",
     "exceljs": "^4.4.0",
     "jszip": "^3.10.1",
+    "puppeteer": "^24.38.0",
     "qrcode-terminal": "^0.12.0",
     "whatsapp-web.js": "^1.34.8"
   }

@@ -140,7 +140,7 @@ async function handle({ db, spapi, invoiceReader, billReader, wise, qbo, people 
   send(res, out.status || 200, layout({ title: out.title, path: url.pathname, actor, inboxCount, flash: url.searchParams.get('ok'), body: out.body }));
 }
 
-const AREAS = { payments: 'Payment', bills: 'Courier bill', orders: 'Order', shipments: 'Shipment', products: 'Product', settings: 'Settings', wise: 'Wise transfers', invoices: 'Invoice', files: 'Files' };
+const AREAS = { payments: 'Payment', bills: 'Courier bill', orders: 'Order', shipments: 'Shipment', products: 'Product', settings: 'Settings', wise: 'Wise transfers', invoices: 'Invoice', files: 'Files', rankings: 'Ranking keywords' };
 
 /** "Payment P12 saved by Ashar": the cause shown on a cost or Sellerboard message. */
 export function whatWasSaved(pathname, actor, change = null) {

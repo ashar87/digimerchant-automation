@@ -1,0 +1,12 @@
+# /etc/systemd/system/digimerchant-rankings.timer
+# After the Amazon shipment check, so the two don't overlap.
+[Unit]
+Description=Daily Amazon search rankings
+
+[Timer]
+OnCalendar=*-*-* 07:15 Europe/London
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

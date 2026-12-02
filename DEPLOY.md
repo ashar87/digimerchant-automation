@@ -507,12 +507,24 @@ Each one asks for the value at a hidden prompt and writes it into
 
 ```bash
 cd /opt/digimerchant/deploy
-sudo cp digimerchant-dashboard.service digimerchant-amazon-sync.* digimerchant-landing-backup.* /etc/systemd/system/
+sudo cp digimerchant-dashboard.service digimerchant-amazon-sync.* digimerchant-landing-backup.* digimerchant-rankings.* /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now digimerchant-dashboard digimerchant-amazon-sync.timer digimerchant-landing-backup.timer
+sudo systemctl enable --now digimerchant-dashboard digimerchant-amazon-sync.timer digimerchant-landing-backup.timer digimerchant-rankings.timer
 ```
 
-Each morning: Amazon sync at 06:55. Backups at 02:30.
+Each morning: Amazon sync at 06:55, search rankings at 07:15. Backups at 02:30.
+
+**Search rankings.** Keywords are set on the dashboard's Rankings page; a product needs its
+ASIN to be looked for. The check opens its own private browser window (not signed in, local
+postcode set), reads the first three results pages per keyword, and sends one WhatsApp
+message if anything moved a lot. If Amazon shows a robot check it stops for that marketplace
+until the next day, and the Inbox says so after two days running; it never tries to get past
+one. Amazon's conditions of use restrict automated reading of its pages, so keep the keyword
+list short. To run it by hand:
+
+```bash
+sudo systemctl start digimerchant-rankings && journalctl -u digimerchant-rankings -n 60
+```
 
 **Sellerboard.** Nothing to set up on the server: Sellerboard has no automatic import, so
 batches are typed in by hand from the dashboard's Sellerboard page (a WhatsApp card for each).
