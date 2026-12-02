@@ -14,6 +14,7 @@ import { unrecordedTransfers } from '../../wise/import.js';
 import { inboxTaskItems } from './tasks.js';
 import { readHealth, healthItems } from '../../health.js';
 import { lastBackup, backupItems } from '../../backup/run.js';
+import { rankingItems } from '../../ranking/run.js';
 import { config } from '../../config.js';
 
 /**
@@ -29,6 +30,7 @@ export function inboxItems(ctx) {
   items.push(...healthItems(readHealth(ctx.db), { pinned: config.waWebVersion, pinExpires: config.waWebVersionExpires, when }));
   // Only where backups are meant to run (the server sets BACKUP_PASSPHRASE).
   items.push(...backupItems(lastBackup(ctx.db), { when, configured: !!config.backup.passphrase }));
+  items.push(...rankingItems(ctx.db, { when }));
 
   for (const i of result.issues.filter((x) => x.severity === 'error')) {
     items.push({ tone: 'error', title: i.message, href: refHref(ledger, i.ref), count: true });

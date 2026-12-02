@@ -323,6 +323,34 @@ CREATE TABLE IF NOT EXISTS attachments (
 );
 CREATE INDEX IF NOT EXISTS idx_attachments_entity ON attachments(entity, entity_id);
 
+-- Amazon search rankings (src/ranking): the keywords watched for each product, and
+-- one row per keyword per check. "told" is the check the owner was last told about
+-- (the first one, until something moves), which later checks are compared with.
+CREATE TABLE IF NOT EXISTS rank_keywords (
+  id         INTEGER PRIMARY KEY,
+  product    TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  keyword    TEXT NOT NULL,
+  active     INTEGER NOT NULL DEFAULT 1,
+  told       INTEGER,
+  created_at TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  UNIQUE (product, keyword)
+);
+CREATE TABLE IF NOT EXISTS rank_checks (
+  id           INTEGER PRIMARY KEY,
+  keyword_id   INTEGER NOT NULL REFERENCES rank_keywords(id) ON DELETE CASCADE,
+  at           TEXT NOT NULL,
+  asin         TEXT NOT NULL,
+  outcome      TEXT NOT NULL CHECK (outcome IN ('found','not_found','failed')),
+  page         INTEGER,                  -- results page it was on, from 1
+  position     INTEGER,                  -- place on that page, ads not counted
+  rank         INTEGER,                  -- place overall, ads not counted
+  searched     INTEGER,                  -- results looked through
+  note         TEXT,                     -- why it failed
+  changed_from INTEGER                   -- set when this was a significant change: the check it moved from
+);
+CREATE INDEX IF NOT EXISTS idx_rank_checks ON rank_checks(keyword_id, id);
+
 -- One row per Gemini call (src/ai/usage.js): tokens and what it cost, in USD.
 CREATE TABLE IF NOT EXISTS ai_usage (
   id              INTEGER PRIMARY KEY,

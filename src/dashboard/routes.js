@@ -11,6 +11,7 @@ import { settingsPage, saveSettings, saveSuppliers } from './views/settings.js';
 import { runAmazonSync, replyToCard, messagesPage } from './views/amazon.js';
 import { wisePage, fetchWise, ignoreTransfer, lookupRate } from './views/wise.js';
 import { boardPage, newTaskPage, taskPage, saveTaskForm, moveTask, deleteTaskPage, deleteTaskForm } from './views/tasks.js';
+import { rankingsPage, rankingPage, addRankKeywords, toggleRankKeyword, deleteRankKeyword } from './views/rankings.js';
 import { usagePage } from './views/usage.js';
 import { uploadFiles, fileView, removeFilePage, removeFile, invoiceFile } from './views/files.js';
 import { invoicesPage, uploadInvoice, draftPage, saveDraft, discardDraft, draftFile } from './views/invoices.js';
@@ -96,6 +97,12 @@ export const routes = [
 
   r('GET', '/costs', costsPage),
   r('GET', '/costs/:seg/:seg', batchPage),
+
+  r('GET', '/rankings', rankingsPage),
+  r('POST', '/rankings', addRankKeywords),
+  r('GET', '/rankings/:seg', rankingPage),
+  r('POST', '/rankings/:seg/active', toggleRankKeyword),
+  r('POST', '/rankings/:seg/delete', deleteRankKeyword),
 
   r('GET', '/products', productsPage),
   r('POST', '/products', saveProduct),
