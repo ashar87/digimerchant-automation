@@ -8,7 +8,8 @@ import { runRankChecks, rankingItems } from '../../src/ranking/run.js';
 import { Refused } from '../../src/ranking/amazon.js';
 import { unsent } from '../../src/notify/outbox.js';
 import { createDashboard } from '../../src/dashboard/server.js';
-import { standing, byKeyword } from '../../src/dashboard/views/rankings.js';
+import { standing, byKeyword, bestPlace } from '../../src/dashboard/views/rankings.js';
+import { lineOf } from '../../src/ranking/lines.js';
 
 const at = (rank, page = Math.ceil(rank / 48)) => ({ outcome: 'found', rank, page, asin: 'A', searched: 144 });
 const gone = (searched = 144) => ({ outcome: 'not_found', searched, asin: 'A' });
@@ -214,6 +215,18 @@ test('the table groups products under each keyword, best place first', () => {
   assert.deepEqual(groups.map((g) => [g.keyword, g.rows.map((x) => x.k.code)]), [['edible gold', ['A']], ['gold leaf', ['A', 'B', 'OUT', 'NEW', 'PAUSED']]]);
 });
 
+test('products sort into product lines by code; anything else is Other', () => {
+  assert.deepEqual(['EGLS10', 'ESLS30', 'EGF37', 'GLS100', 'SLS100', 'RGLS100', 'NFW400', 'SCG6FT', 'GOLD'].map((c) => lineOf(c).id), ['edible', 'edible', 'edible', 'leaf', 'leaf', 'leaf', 'nail', 'garland', 'other']);
+});
+
+test('the overview shows a product’s best place over its live keywords', () => {
+  const r = (keyword, latest, active = true) => ({ k: { keyword, active }, s: { latest } });
+  const found = (rank) => ({ outcome: 'found', rank });
+  assert.equal(bestPlace([r('a', found(9)), r('b', found(3)), r('c', found(1), false), r('d', null)]).k.keyword, 'b');
+  assert.equal(bestPlace([r('a', null), r('b', { outcome: 'not_found' })]).k.keyword, 'b', 'not in the results beats not checked yet');
+  assert.equal(bestPlace([r('a', found(1), false)]).k.keyword, 'a', 'all paused: still shown');
+});
+
 test('the page: add, look, pause and remove', async () => {
   const db = setup();
   const server = createDashboard({ db });
@@ -230,7 +243,12 @@ test('the page: add, look, pause and remove', async () => {
     await post('/rankings', { product: 'NOID-UK', keywords: 'gold leaf' });
     await run(db, amazon({ 'UK|gold leaf': { B0GOLD: 1 } }), 1);
     await run(db, amazon({ 'UK|gold leaf': { B0GOLD: 12 } }), 2);
-    const page = await get('/rankings');
+    const overview = await get('/rankings');
+    assert.match(overview, /<nav class="tabs"[^>]*><a href="\/rankings" class="on"[^>]*>Overview<\/a><a href="\/rankings\?line=other">Other/);
+    assert.match(overview, /Best place for each product/);
+    assert.match(overview, /GOLD UK<\/a><\/td><td class="n"><b>#12<\/b>/, 'one line per product, its best place');
+    assert.equal(overview.match(/<tr class="group">/g).length, 1, 'one product line');
+    const page = await get('/rankings?line=other');
     assert.match(page, /#12/);
     assert.equal(page.match(/<tr class="group">/g).length, 2, 'two products on “gold leaf” share one heading');
     assert.match(page, /Page 2, place 2/);
@@ -238,7 +256,10 @@ test('the page: add, look, pause and remove', async () => {
     assert.match(page, /No ASIN/);
     assert.match(page, /&lt;b&gt;foil/);
     assert.ok(!page.includes('<b>foil'));
-    assert.match(await get('/rankings?mkt=US'), /class="chip on"/);
+    await post('/rankings', { product: 'GOLD-US', keywords: 'gold leaf' });
+    assert.match(await get('/rankings?line=other&mkt=US'), /class="chip on"[^>]*>US/);
+    assert.doesNotMatch(await get('/rankings?line=other&mkt=US'), /Page 2, place 2/, 'the UK table is filtered out');
+    assert.doesNotMatch(await get('/rankings'), /class="chips"/, 'no marketplace filter on the overview');
     const id = listKeywords(db).find((k) => k.keyword === 'gold leaf').id;
     assert.match(await get(`/rankings/${id}`), /<svg[\s\S]*Big change/);
     await post(`/rankings/${id}/active`, { active: '0' });
