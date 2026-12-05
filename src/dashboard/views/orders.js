@@ -9,6 +9,7 @@ import { text, number, date, required, rows, compact, uniqueId } from '../forms.
 import { HttpError } from '../errors.js';
 import { MARKETPLACES, productOptions, findOrder, productName, enc, supplierOptions } from './common.js';
 import { versionField, assertFresh } from '../versions.js';
+import { backField, savedTo } from '../back.js';
 
 const LINE_KINDS = [
   { value: 'goods', label: 'Goods' },
@@ -327,7 +328,7 @@ export function invoiceForm(ctx, order, inv, { action, submit, head = '', versio
   const products = productOptions(ledger, order.marketplace || undefined);
   return html`<form class="card" method="post" action="${action || `/orders/${enc(order.po)}/invoices${inv?.id ? `/${enc(inv.id)}` : ''}`}">
 ${head}
-${version === undefined ? versionField(ctx.data.ledger.orders.find((o) => o.po === order.po) || null) : version}
+${version === undefined ? versionField(ctx.data.ledger.orders.find((o) => o.po === order.po) || null) : version}${inv?.id && !action ? backField(ctx, { self: `/orders/${enc(order.po)}/invoices/${enc(inv.id)}` }) : ''}
 ${!inv?.id && order.invoices?.length
   ? html`<div class="notice" style="margin-top:0"><label style="color:inherit"><b>This invoice…</b></label>${select('series', [
       { value: '', label: '— choose —' },
@@ -366,7 +367,9 @@ export function saveInvoice(ctx) {
   const invoice = invoiceFromForm(ctx.form, order, ctx.data.ledger, existingId);
   order.invoices = existingId ? order.invoices.map((i) => (i.id === existingId ? invoice : i)) : [...(order.invoices || []), invoice];
   saveLedger(ctx.db, { orders: [order] }, { actor: ctx.actor });
-  return { redirect: `/orders/${enc(order.po)}?ok=${enc(`${invoice.kind === 'final' ? 'Final invoice' : 'Proforma'} saved.`)}` };
+  const msg = `${invoice.kind === 'final' ? 'Final invoice' : 'Proforma'} saved.`;
+  if (!existingId) return { redirect: `/orders/${enc(order.po)}?ok=${enc(msg)}` };
+  return { redirect: savedTo(ctx, { self: `/orders/${enc(order.po)}/invoices/${enc(existingId)}`, fallback: `/orders/${enc(order.po)}` }, msg) };
 }
 
 /** An invoice from the invoice form (used by order pages and the invoice-upload review). */
@@ -437,7 +440,7 @@ function marketplaceLocked(ctx, order) {
 
 function editOrderForm(ctx, order) {
   const locked = marketplaceLocked(ctx, order);
-  return html`<form class="card" method="post" action="/orders/${enc(order.po)}/edit">${versionField(order)}<div class="grid">
+  return html`<form class="card" method="post" action="/orders/${enc(order.po)}/edit">${versionField(order)}${backField(ctx, { self: `/orders/${enc(order.po)}` })}<div class="grid">
 <div><label>PO number</label><input value="${order.po}" disabled></div>
 <div><label for="o-supplier">Supplier (required)</label>${select('supplier', supplierOptions(ctx, order.supplier), order.supplier, { blank: true, attrs: 'id="o-supplier" required' })}</div>
 <div><label for="o-market">Marketplace${locked ? ' (fixed: ' + locked + ')' : ''}</label>${select('marketplace', MARKETPLACES, order.marketplace, { attrs: locked ? 'id="o-market" disabled' : 'id="o-market"' })}</div>
@@ -462,7 +465,7 @@ export function editOrder(ctx) {
   const updated = { ...structuredClone(order), supplier, marketplace, notes: text(ctx.form, 'notes') };
   if (!updated.notes) delete updated.notes;
   saveLedger(ctx.db, { orders: [updated] }, { actor: ctx.actor });
-  return { redirect: `${back}?ok=${enc(`${order.po} saved.`)}` };
+  return { redirect: savedTo(ctx, { self: back, fallback: back }, `${order.po} saved.`) };
 }
 
 /** Takes off a write-off entered by mistake (by its position in the list). */

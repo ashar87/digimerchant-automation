@@ -8,6 +8,7 @@ import { HttpError, notFound } from '../errors.js';
 import { enc } from './common.js';
 import { history } from './orders.js';
 import { versionField, assertFresh } from '../versions.js';
+import { backField, savedTo } from '../back.js';
 import { paymentFromTransfer } from '../../wise/import.js';
 import { paymentsNeedingRate } from '../../quickbooks/rates.js';
 import { D, sum, fmtMoney, fmtRmb } from '../../landing/money.js';
@@ -146,6 +147,7 @@ ${existing ? rateStatus(ctx, existing) : ''}
 ${bill ? html`<p class="notice">Paying courier bill <a href="/bills/${enc(bill.id)}">${bill.id}</a>: ${Number(bill.statedTotalRmb || 0).toLocaleString('en-GB')} RMB${billUsd ? ` at ${bill.rmbPerUsd} = about $${billUsd}` : ''}. Add the date, the USD you sent and what it cost you (GBP, or EUR with the QB rate), then record it.${bill.lines.some((l) => l.shipment && ['UK', 'DE'].includes(ctx.data.ledger.shipments.find((s) => s.id === l.shipment)?.marketplace)) ? ' It covers UK or DE shipments, so they need the GBP (or the QB rate).' : ''}</p>` : ''}
 ${quick ? html`<p class="notice">${{ deposit: 'Deposit', balance: 'Balance', full: 'Full payment' }[quick.part]} for <a href="/orders/${enc(preset)}">${preset}</a>${quick.rmb ? html`: ${Number(quick.rmb).toLocaleString('en-GB')} RMB${quick.part === 'deposit' ? ' (30% of the invoice)' : quick.part === 'balance' ? ' (what’s still unpaid)' : ' (the whole invoice)'} is filled in. Change it if the supplier asked for a different amount, then add what you sent.` : html`. The invoice total isn’t known yet, so fill in the amount the supplier asked for.`}</p>` : ''}
 <form class="card" method="post" action="/payments${p?.id ? `/${enc(p.id)}` : ''}" data-payment data-gbp-pos="${ledger.orders.filter((o) => o.marketplace !== 'US').map((o) => o.po).join(' ')}">
+${p?.id ? backField(ctx, { self: `/payments/${enc(p.id)}`, fallback: '/payments' }) : ''}
 ${fromWise || values?.wise ? html`<input type="hidden" name="wise" value="${fromWise?.wise || values.wise}">` : ''}
 ${existing ? (values ? html`<input type="hidden" name="version" value="${values.version || ''}">` : versionField(existing)) : ''}
 <div class="grid">
@@ -205,7 +207,9 @@ export function savePayment(ctx) {
   if (bills.length) queueBillCards(ctx.db, bills, before);
   ctx.change = `Payment ${payment.id}${payment.reference ? ` (${payment.reference})` : ''} ${existing ? 'changed' : 'saved'}`;
   const firstOrder = allocations.find((a) => a.type === 'order');
-  return { redirect: `${firstOrder ? `/orders/${enc(firstOrder.target)}` : '/payments'}?ok=${enc(`Payment ${payment.id} saved.`)}` };
+  const usual = firstOrder ? `/orders/${enc(firstOrder.target)}` : '/payments';
+  // A new payment shows on its order; a changed one goes back to where it was opened from.
+  return { redirect: existing ? savedTo(ctx, { self: `/payments/${enc(payment.id)}`, fallback: usual }, `Payment ${payment.id} saved.`) : `${usual}?ok=${enc(`Payment ${payment.id} saved.`)}` };
 }
 
 /** The payment as typed, checked; throws a 400 HttpError saying what's missing or wrong. */

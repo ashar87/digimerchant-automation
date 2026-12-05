@@ -7,6 +7,7 @@ import { HttpError, notFound } from '../errors.js';
 import { MARKETPLACES, enc, supplierList, supplierOptions } from './common.js';
 import { invoiceForm, invoiceFromForm } from './orders.js';
 import { versionField, assertFresh } from '../versions.js';
+import { backField, savedTo } from '../back.js';
 import { addAttachment } from '../../files/attachments.js';
 import { fmtMoney } from '../../landing/money.js';
 
@@ -101,11 +102,11 @@ ${r.marketplaceAsPrinted ? html`<p class="small">Marketplace printed on the invo
 ${r.notes ? html`<p class="notice">${r.notes}</p>` : ''}
 <div class="card"><ul class="items">${(r.checks || []).map((c) => html`<li><span class="sev ${c.severity === 'ok' ? 'info' : 'warning'}">${c.severity === 'ok' ? '✓' : '!'}</span><div style="flex:1">${c.message}</div></li>`)}</ul></div>
 ${draft.status === 'pending' && ledger.orders.length
-  ? html`<form class="card" method="get" action="/invoices/drafts/${draft.id}"><label for="pick-po"><b>${existing ? `Saving to ${existing.po}.` : 'Saving to a new PO.'}</b> For an order already on the dashboard (e.g. its deposit invoice), use its PO:</label>
+  ? html`<form class="card" method="get" action="/invoices/drafts/${draft.id}">${backField(ctx, { self: `/invoices/drafts/${draft.id}` })}<label for="pick-po"><b>${existing ? `Saving to ${existing.po}.` : 'Saving to a new PO.'}</b> For an order already on the dashboard (e.g. its deposit invoice), use its PO:</label>
 ${select('po', [{ value: '', label: '— choose a PO —' }, ...[...ledger.orders].reverse().map((o) => ({ value: o.po, label: `${o.po} · ${o.supplier || ''} · ${o.marketplace || ''}${o.invoices?.length ? ` · ${o.invoices.length} invoice(s)` : ''}` }))], existing?.po || '', { attrs: 'id="pick-po"' })} <button class="ghost">Use this PO</button></form>`
   : ''}
 ${draft.status === 'pending'
-  ? html`${invoiceForm(ctx, order, inv, { action: `/invoices/drafts/${draft.id}/save`, submit: 'Save to this PO', head, version: html`${versionField(existing)}<input type="hidden" name="version_po" value="${order.po}">` })}
+  ? html`${invoiceForm(ctx, order, inv, { action: `/invoices/drafts/${draft.id}/save`, submit: 'Save to this PO', head, version: html`${versionField(existing)}<input type="hidden" name="version_po" value="${order.po}">${backField(ctx, { self: `/invoices/drafts/${draft.id}` })}` })}
 <form method="post" action="/invoices/drafts/${draft.id}/discard"><button class="danger">Discard</button></form>`
   : draft.replaced_by ? '' : html`<p class="notice">This invoice was already ${draft.status}${draft.saved_as ? ` as ${draft.saved_as}` : ''}.</p>`}
 ${r.sourceText ? html`<details><summary>What the Excel file says</summary><pre class="small" style="white-space:pre-wrap">${r.sourceText}</pre></details>` : ''}`;
@@ -138,7 +139,7 @@ export function saveDraft(ctx) {
     if (file) addAttachment(ctx.db, { entity: 'invoice', entityId: invoice.id, buffer: fs.readFileSync(file), filename: `${invoice.id} page ${i + 2}${file.slice(file.lastIndexOf('.'))}`, actor: ctx.actor });
   });
   closeDraft(ctx.db, draft.id, 'saved', invoice.id);
-  return { redirect: `/orders/${enc(po)}?ok=${enc(`Invoice saved to ${po}.`)}` };
+  return { redirect: savedTo(ctx, { self: `/invoices/drafts/${draft.id}`, fallback: `/orders/${enc(po)}` }, `Invoice saved to ${po}.`) };
 }
 
 export function discardDraft(ctx) {

@@ -19,7 +19,6 @@ before(async () => {
   spapi = recordedSpApi({
     shipments: { UK: [{ ShipmentId: 'FBA9', ShipmentName: 'FBA STA', ShipmentStatus: 'SHIPPED' }] },
     items: { FBA9: [{ SellerSKU: 'S', FulfillmentNetworkSKU: 'X00B', QuantityShipped: 500, QuantityReceived: 0 }, { SellerSKU: 'NEW-SKU', QuantityShipped: 5, QuantityReceived: 0 }] },
-    inbound: { FBA9: { inboundPlanId: 'wf', shipmentId: 'sh', name: 'FBA STA' } },
   });
   server = createDashboard({ db, spapi });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -43,12 +42,13 @@ test('“Check now” syncs, and the Inbox offers the link and flags the unknown
   assert.match(await page('/shipments'), /Last checked with Amazon/);
 });
 
-test('“Link” on the Inbox card links the shipment and renames it on Amazon', async () => {
+test('“Link” on the Inbox card links the shipment, and leaves its name on Amazon alone', async () => {
   const id = db.prepare("SELECT id FROM outbox WHERE kind = 'link_request'").get().id;
   const r = await post(`/cards/${id}/reply`, 'reply=Y');
   assert.equal(r.status, 303);
   const s = loadLedger(db).shipments.find((x) => x.id === 'FBA9');
   assert.equal(s.items.find((i) => i.product === 'B-UK').po, 'PO-002');
-  assert.equal(s.name, 'PO-002 FBA STA');
+  assert.equal(s.name, 'FBA STA');
+  assert.match(decodeURIComponent(r.headers.get('location')), /Linked 1 line\(s\) to PO-002\.$/);
   assert.doesNotMatch(await page('/'), /Matches PO-002/);
 });

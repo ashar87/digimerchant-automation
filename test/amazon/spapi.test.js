@@ -59,22 +59,3 @@ test('a refused request fails with Amazon’s reason', async () => {
   const api = createSpApi({ ...creds, fetch });
   await assert.rejects(api.getShipmentItems('UK', 'FBA1'), /403.*Access to requested resource is denied/);
 });
-
-test('finds a shipment’s 2024 IDs from its FBA ID, then renames it', async () => {
-  const fetch = fakeFetch([
-    lwa,
-    [(u) => u.pathname.endsWith('/inboundPlans') && u.searchParams.get('status') === 'ACTIVE', () => ({ body: { inboundPlans: [{ inboundPlanId: 'wf1' }] } })],
-    [(u) => u.pathname.endsWith('/inboundPlans'), () => ({ body: { inboundPlans: [] } })],
-    [(u) => u.pathname.endsWith('/inboundPlans/wf1'), () => ({ body: { shipments: [{ shipmentId: 'sh1' }, { shipmentId: 'sh2' }] } })],
-    [(u) => u.pathname.endsWith('/shipments/sh1'), () => ({ body: { shipmentConfirmationId: 'FBA-OTHER' } })],
-    [(u) => u.pathname.endsWith('/shipments/sh2'), () => ({ body: { shipmentConfirmationId: 'FBA-MINE', name: 'Old name' } })],
-    [(u, init) => init.method === 'PUT', () => ({ status: 204 })],
-  ]);
-  const api = createSpApi({ ...creds, fetch });
-  const ref = await api.findInboundShipment('UK', 'FBA-MINE');
-  assert.deepEqual(ref, { inboundPlanId: 'wf1', shipmentId: 'sh2', name: 'Old name' });
-  await api.updateShipmentName('UK', ref, 'PO-020 Old name');
-  const put = fetch.calls.find((c) => c.init.method === 'PUT');
-  assert.equal(put.url.pathname, '/inbound/fba/2024-03-20/inboundPlans/wf1/shipments/sh2/name');
-  assert.deepEqual(JSON.parse(put.init.body), { name: 'PO-020 Old name' });
-});

@@ -36,7 +36,7 @@ export async function replyToCard(ctx) {
   const id = Number(ctx.params[0]);
   const reply = ctx.form.get('reply');
   if (!['Y', 'N'].includes(reply)) throw new HttpError(400, 'Reply Y or N');
-  const out = await applyCardReply(ctx.db, id, reply, { actor: ctx.actor, client: ctx.spapi });
+  const out = await applyCardReply(ctx.db, id, reply, { actor: ctx.actor });
   return { redirect: `/?ok=${enc(out.message)}` };
 }
 

@@ -4,6 +4,7 @@ import { text, required, date } from '../forms.js';
 import { HttpError, notFound } from '../errors.js';
 import { enc, poOptions } from './common.js';
 import { versionField, assertFresh } from '../versions.js';
+import { backField, savedTo } from '../back.js';
 import { today, shortDate } from '../../util/time.js';
 import { config } from '../../config.js';
 import { trelloCardFor, lastTrelloSync } from '../../trello/sync.js';
@@ -136,7 +137,7 @@ ${c.value === 'done' && older ? html`<p class="small"><a href="${withParams(back
 function taskForm(ctx, t, { po } = {}) {
   const ledger = ctx.data.ledger;
   const assignee = t?.assignee || (PEOPLE.includes(ctx.actor) ? ctx.actor : PEOPLE[0]);
-  return html`<form class="card" method="post" action="/tasks${t ? `/${enc(t.ref)}` : ''}">${t ? versionField(t) : ''}
+  return html`<form class="card" method="post" action="/tasks${t ? `/${enc(t.ref)}` : ''}">${t ? html`${versionField(t)}${backField(ctx, { self: `/tasks/${enc(t.ref)}`, fallback: '/tasks' })}` : ''}
 <label for="t-title">Task (required)</label><input id="t-title" name="title" value="${t?.title || ''}" required maxlength="300" style="width:100%">
 <div class="grid" style="margin-top:10px">
   <div><label for="t-assignee">Assigned to</label>${select('assignee', PEOPLE, assignee, { attrs: 'id="t-assignee"' })}</div>
@@ -224,7 +225,7 @@ export function saveTaskForm(ctx) {
   const existing = findTask(ctx);
   assertFresh(ctx, 'task', existing.ref, existing, `/tasks/${enc(existing.ref)}`);
   saveTask(ctx.db, { ...existing, ...fromForm(ctx) }, { actor: ctx.actor, action: 'edit' });
-  return { redirect: `/tasks/${enc(existing.ref)}?ok=${enc('Saved.')}` };
+  return { redirect: savedTo(ctx, { self: `/tasks/${enc(existing.ref)}`, fallback: '/tasks' }, `${existing.ref} saved.`) };
 }
 
 export function moveTask(ctx) {

@@ -3,27 +3,59 @@
  * the self-chat) and the dashboard (the same buttons), so both behave the same.
  */
 import { loadLedger, saveLedger } from '../landing/store.js';
-import { getCard, recordReply } from '../notify/outbox.js';
+import { awaitingReply, getCard, recordReply } from '../notify/outbox.js';
 import { markSellerboardDone, keepSellerboardAsIs, waitForClose, sellerboardTask, cardItems } from '../sellerboard/tasks.js';
 
-const PO_IN_NAME = /\bPO-\d{1,5}\b/i;
+const GONE = new Set(['CANCELLED', 'DELETED']);
+const STALE = ['superseded', 'no longer needed', 'already linked'];
 
-export async function applyCardReply(db, cardId, reply, { actor, client = null } = {}) {
+/** Why a link card no longer needs an answer (linked by hand, cancelled, removed), or null if it still does. */
+function staleLink(ledger, p) {
+  const s = ledger.shipments.find((x) => x.id === p.shipment);
+  if (!s || GONE.has(s.status)) return 'no longer needed';
+  return s.items.some((i) => !i.po && p.products.includes(i.product)) ? null : 'already linked';
+}
+
+/**
+ * Closes link questions that no longer need an answer, so they leave the Inbox:
+ * the shipment was linked on its own page, cancelled on Amazon, or removed.
+ */
+export function retireLinkCards(db, { actor = 'dashboard', ledger = loadLedger(db) } = {}) {
+  const closed = [];
+  for (const card of awaitingReply(db).filter((c) => c.payload?.action === 'link')) {
+    const why = staleLink(ledger, card.payload);
+    if (!why) continue;
+    recordReply(db, card.id, why, actor);
+    closed.push(card.id);
+  }
+  return closed;
+}
+
+export async function applyCardReply(db, cardId, reply, { actor } = {}) {
   const card = getCard(db, cardId);
   if (!card) throw new Error(`No card ${cardId}`);
-  if (['superseded', 'no longer needed'].includes(card.reply)) return { ok: false, message: `That card is out of date (${card.reply}): see the Sellerboard page.` };
+  const p = card.payload;
+  if (STALE.includes(card.reply)) return { ok: false, message: `That card is out of date (${card.reply}): see the ${p?.action === 'link' ? 'Shipments' : 'Sellerboard'} page.` };
   if (card.reply) return { ok: false, message: `Already answered (${card.reply}) by ${card.replied_by}.` };
   const verb = String(reply).trim().charAt(0).toUpperCase();
   const yes = verb === 'Y';
-  const p = card.payload;
   if (p?.action === 'sellerboard') return sellerboardReply(db, card, verb, actor);
   if (!['Y', 'N'].includes(verb)) return { ok: false, message: `Reply Y or N to #${cardId}.` };
+
+  const ledger = loadLedger(db);
+  // Linked by hand, or cancelled, since the question was asked: nothing left to do.
+  const stale = yes && p?.action === 'link' ? staleLink(ledger, p) : null;
+  if (stale) {
+    recordReply(db, cardId, stale, actor);
+    const s = ledger.shipments.find((x) => x.id === p.shipment);
+    const pos = [...new Set((s?.items || []).filter((i) => p.products.includes(i.product)).map((i) => i.po).filter(Boolean))];
+    return { ok: true, linked: 0, message: stale === 'already linked' ? `${p.shipment} is already linked to ${pos.join(' and ')}: nothing to do.` : `${p.shipment} is ${s ? 'cancelled' : 'no longer on file'}: nothing to link.` };
+  }
   recordReply(db, cardId, yes ? 'Y' : 'N', actor);
   if (!yes) return { ok: true, message: 'Left unlinked. Link it on the Shipments page.' };
 
   if (p?.action !== 'link') return { ok: true, message: 'Noted.' };
 
-  const ledger = loadLedger(db);
   const shipment = structuredClone(ledger.shipments.find((s) => s.id === p.shipment));
   if (!shipment) return { ok: false, message: `${p.shipment} is no longer on file.` };
   const order = ledger.orders.find((o) => o.po === p.po);
@@ -37,24 +69,7 @@ export async function applyCardReply(db, cardId, reply, { actor, client = null }
     }
   }
   saveLedger(db, { shipments: [shipment] }, { actor });
-
-  // Write the PO into the shipment's name too, so Seller Central shows it.
-  let renamed = null;
-  if (client && !PO_IN_NAME.test(shipment.name || '')) {
-    try {
-      const ref = await client.findInboundShipment(shipment.marketplace, shipment.id);
-      if (ref) {
-        const name = `${p.po} ${shipment.name || ref.name || ''}`.trim().slice(0, 200);
-        await client.updateShipmentName(shipment.marketplace, ref, name);
-        shipment.name = name;
-        saveLedger(db, { shipments: [shipment] }, { actor });
-        renamed = name;
-      }
-    } catch (err) {
-      return { ok: true, linked, message: `Linked ${linked} line(s) to ${p.po}, but renaming on Amazon failed: ${err.message}` };
-    }
-  }
-  return { ok: true, linked, renamed, message: `Linked ${linked} line(s) to ${p.po}${renamed ? ` and renamed it “${renamed}” on Amazon` : ''}.` };
+  return { ok: true, linked, message: `Linked ${linked} line(s) to ${p.po}.` };
 }
 
 /**
