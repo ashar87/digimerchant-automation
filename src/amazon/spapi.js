@@ -108,44 +108,6 @@ export function createSpApi({ clientId, clientSecret, refreshTokens = {}, fetch 
     return res?.payload?.ItemData || [];
   }
 
-  /* ---------- Fulfillment Inbound 2024-03-20: renaming ---------- */
-
-  const V2024 = '/inbound/fba/2024-03-20';
-
-  async function listInboundPlans(region, { status, pageSize = 30 } = {}) {
-    const out = [];
-    let paginationToken;
-    do {
-      const res = await request(region, 'GET', `${V2024}/inboundPlans`, { query: { pageSize, status, paginationToken, sortBy: 'LAST_UPDATED_TIME', sortOrder: 'DESC' } });
-      out.push(...(res?.inboundPlans || []));
-      paginationToken = res?.pagination?.nextToken;
-    } while (paginationToken && out.length < 300);
-    return out;
-  }
-
-  /**
-   * The 2024 API names shipments by plan and its own shipment ID; the FBA ID
-   * printed everywhere is its shipmentConfirmationId. This finds one from the other.
-   */
-  async function findInboundShipment(marketplace, fbaId) {
-    const { region } = MARKETPLACES[marketplace];
-    for (const status of ['ACTIVE', 'SHIPPED']) {
-      for (const plan of await listInboundPlans(region, { status })) {
-        const detail = await request(region, 'GET', `${V2024}/inboundPlans/${encodeURIComponent(plan.inboundPlanId)}`);
-        for (const s of detail?.shipments || []) {
-          const shipment = await request(region, 'GET', `${V2024}/inboundPlans/${encodeURIComponent(plan.inboundPlanId)}/shipments/${encodeURIComponent(s.shipmentId)}`);
-          if (shipment?.shipmentConfirmationId === fbaId) return { inboundPlanId: plan.inboundPlanId, shipmentId: s.shipmentId, name: shipment.name };
-        }
-      }
-    }
-    return null;
-  }
-
-  async function updateShipmentName(marketplace, { inboundPlanId, shipmentId }, name) {
-    const { region } = MARKETPLACES[marketplace];
-    await request(region, 'PUT', `${V2024}/inboundPlans/${encodeURIComponent(inboundPlanId)}/shipments/${encodeURIComponent(shipmentId)}/name`, { body: { name } });
-  }
-
   /* ---------- Reports 2021-06-30: e.g. the inventory ledger ---------- */
 
   /**
@@ -174,7 +136,7 @@ export function createSpApi({ clientId, clientSecret, refreshTokens = {}, fetch 
     }
   }
 
-  return { regions, marketplaces, getShipments, getShipmentItems, findInboundShipment, updateShipmentName, report };
+  return { regions, marketplaces, getShipments, getShipmentItems, report };
 }
 
 function chunk(list, n) {

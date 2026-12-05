@@ -5,7 +5,6 @@ import { addWhatsAppTask } from '../tasks/board.js';
 import { findByWaMessage, getCard } from '../notify/outbox.js';
 import { deliverOutbox, parseCardAnswer } from '../notify/deliver.js';
 import { applyCardReply } from '../amazon/links.js';
-import { createSpApi, spApiConfigured } from '../amazon/spapi.js';
 import { messageKey, widString } from './ids.js';
 import { shortDate } from '../util/time.js';
 
@@ -13,8 +12,6 @@ import { shortDate } from '../util/time.js';
 const sentByBot = new Set();
 
 // Amazon, for writing the PO into a shipment's name when a link is answered here.
-let amazon;
-const amazonClient = () => (spApiConfigured(config.spapi) ? (amazon ??= createSpApi(config.spapi)) : null);
 
 export function createApprovalFlow(client) {
   /**
@@ -232,7 +229,7 @@ export function createApprovalFlow(client) {
   /** Answers a dashboard question exactly as the Inbox buttons do. */
   async function answerCard(card, verb) {
     try {
-      const out = await applyCardReply(store.landingDb(), card.id, verb, { actor: 'Ashar', client: amazonClient() });
+      const out = await applyCardReply(store.landingDb(), card.id, verb, { actor: 'Ashar' });
       log.ok(`answered #${card.id} ${verb}: ${out.message}`);
       await send(`${out.ok ? '✅' : '⚠️'} #${card.id}: ${out.message}`);
     } catch (err) {

@@ -7,6 +7,8 @@ import { history } from './orders.js';
 import { versionField, assertFresh } from '../versions.js';
 import { amazonPanel } from './amazon.js';
 import { ignoreShipment } from '../../amazon/ignored.js';
+import { retireLinkCards } from '../../amazon/links.js';
+import { backField, savedTo } from '../back.js';
 
 const BLANK_ITEMS = 3;
 
@@ -113,6 +115,9 @@ ${!f.shown.length ? html`<div class="card"><p style="margin:0">No shipments matc
   return { title: 'Shipments', body };
 }
 
+/** Save goes back to where the shipment was opened from, or else the Shipments list. */
+const saveBack = (id) => ({ self: id ? `/shipments/${enc(id)}` : '/shipments/new', fallback: '/shipments' });
+
 export function shipmentForm(ctx) {
   const { ledger, result } = ctx.data;
   const id = ctx.params[0];
@@ -137,7 +142,7 @@ ${batches.length
   : ''}
 
 <form class="card" method="post" action="/shipments${s ? `/${enc(s.id)}` : ''}">
-${s ? versionField(s) : ''}
+${s ? versionField(s) : ''}${backField(ctx, saveBack(s?.id))}
 <div class="grid">
   <div><label>FBA shipment ID</label><input name="id" value="${s?.id || ''}" ${s ? 'readonly' : 'required'} pattern="FBA[A-Z0-9]+"></div>
   <div><label>Marketplace</label>${select('marketplace', MARKETPLACES, marketplace || 'UK')}</div>
@@ -200,7 +205,9 @@ export function saveShipment(ctx) {
   if (!status) delete shipment.status;
   shipment.items = items;
   saveLedger(ctx.db, { shipments: [shipment] }, { actor: ctx.actor });
-  return { redirect: `/shipments/${enc(id)}?ok=${enc(`${id} saved.`)}` };
+  // Linked here rather than from the Inbox: its link question no longer needs an answer.
+  retireLinkCards(ctx.db, { actor: ctx.actor });
+  return { redirect: savedTo(ctx, saveBack(id), `${id} saved.`) };
 }
 
 /** Old shipments with no PO, or returned stock: removed, and the Amazon check won't bring them back. */
@@ -218,5 +225,6 @@ export function deleteShipment(ctx) {
   const existing = ctx.data.ledger.shipments.find((x) => x.id === ctx.params[0]);
   if (existing) assertFresh(ctx, 'shipment', existing.id, existing, `/shipments/${enc(existing.id)}`);
   if (!deleteRecord(ctx.db, 'shipment', ctx.params[0], { actor: ctx.actor })) throw notFound(`Shipment ${ctx.params[0]}`);
+  retireLinkCards(ctx.db, { actor: ctx.actor });
   return { redirect: '/shipments?ok=Shipment+deleted.' };
 }

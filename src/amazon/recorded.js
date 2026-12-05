@@ -4,8 +4,7 @@
  *
  * Recording shape:
  *   { shipments: { UK: [ShipmentData...], DE: [...], US: [...] },
- *     items:     { FBA...: [ItemData...] },
- *     inbound:   { FBA...: { inboundPlanId, shipmentId, name } } }
+ *     items:     { FBA...: [ItemData...] } }
  */
 export function recordedSpApi(recording) {
   const calls = [];
@@ -21,13 +20,6 @@ export function recordedSpApi(recording) {
     async getShipmentItems(marketplace, shipmentId) {
       calls.push(['getShipmentItems', marketplace, shipmentId]);
       return recording.items?.[shipmentId] || [];
-    },
-    async findInboundShipment(marketplace, fbaId) {
-      calls.push(['findInboundShipment', marketplace, fbaId]);
-      return recording.inbound?.[fbaId] || null;
-    },
-    async updateShipmentName(marketplace, ref, name) {
-      calls.push(['updateShipmentName', marketplace, ref.shipmentId, name]);
     },
   };
 }

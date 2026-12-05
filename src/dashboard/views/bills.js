@@ -15,6 +15,7 @@ import { HttpError, notFound } from '../errors.js';
 import { enc } from './common.js';
 import { history } from './orders.js';
 import { versionField, assertFresh } from '../versions.js';
+import { backField, savedTo } from '../back.js';
 
 const KINDS = [
   { value: 'shipping', label: 'Shipping' },
@@ -94,7 +95,7 @@ ${allocations.map((a) => html`<tr><td><a href="/shipments/${enc(a.shipment.id)}"
   : ''}`
   : ''}
 <h2>${bill ? 'Edit' : 'Lines'}</h2>
-${billForm(ctx, bill, { action: `/bills${bill ? `/${enc(bill.id)}` : ''}`, submit: bill ? 'Save bill' : 'Add bill', version: bill ? versionField(bill) : '' })}
+${billForm(ctx, bill, { action: `/bills${bill ? `/${enc(bill.id)}` : ''}`, submit: bill ? 'Save bill' : 'Add bill', version: bill ? html`${versionField(bill)}${backField(ctx, { self: `/bills/${enc(bill.id)}` })}` : '' })}
 ${bill ? documentsSection(ctx, 'courier_bill', bill.id, { title: 'The bill', back: `/bills/${enc(bill.id)}`, hint: 'e.g. Annie’s bill' }) : ''}
 ${bill ? html`<form method="post" action="/bills/${enc(bill.id)}/delete" data-confirm="Delete courier bill ${bill.id}? Its shipments go back to estimated delivery costs.">${versionField(bill)}<button class="danger">Delete bill</button></form>${history(ctx, 'courier_bill', bill.id)}` : ''}`;
   return { title: bill ? bill.id : 'New courier bill', body };
@@ -108,7 +109,8 @@ export function saveBill(ctx) {
   if (existing) assertFresh(ctx, 'courier_bill', existingId, existing, `/bills/${enc(existingId)}`);
   const bill = billFromForm(ctx, existingId);
   storeBill(ctx, bill);
-  return { redirect: `/bills/${enc(bill.id)}?ok=${enc(`${bill.id} saved.`)}` };
+  if (!existing) return { redirect: `/bills/${enc(bill.id)}?ok=${enc(`${bill.id} saved.`)}` };
+  return { redirect: savedTo(ctx, { self: `/bills/${enc(bill.id)}`, fallback: '/bills' }, `${bill.id} saved.`) };
 }
 
 function storeBill(ctx, bill) {
@@ -182,7 +184,7 @@ ${r.replaces?.bill
 ${r.totalUsd ? html`<p class="small">The bill asks for <b>$${fmtMoney(r.totalUsd)}</b>${r.rmbPerUsd ? ` at ${r.rmbPerUsd} RMB per USD` : ''}. Record the payment against this bill once it’s saved.</p>` : ''}
 ${(r.lines || []).some((l) => l.kind === 'onward') ? onwardGuide(true) : ''}
 ${(r.checks || []).length ? html`<div class="card"><ul class="items">${r.checks.map((c) => html`<li><span class="sev ${c.severity === 'ok' ? 'info' : 'warning'}">${c.severity === 'ok' ? '✓' : '!'}</span><div style="flex:1">${c.message}</div></li>`)}</ul></div>` : ''}
-${draft.status === 'pending' ? html`${billForm(ctx, bill, { action: `/bills/drafts/${draft.id}/save`, submit: 'Save courier bill' })}
+${draft.status === 'pending' ? html`${billForm(ctx, bill, { action: `/bills/drafts/${draft.id}/save`, submit: 'Save courier bill', version: backField(ctx, { self: `/bills/drafts/${draft.id}` }) })}
 <p class="muted small">The date is the day the bill was sent (from the file name when it has one). The original is attached to the bill when you save.</p>
 <form method="post" action="/bills/drafts/${draft.id}/discard" data-confirm="Discard this bill without saving it?"><button class="danger">Discard</button></form>` : ''}
 ${r.sourceText ? html`<details><summary>What the Excel file says</summary><pre class="small" style="white-space:pre-wrap">${r.sourceText}</pre></details>` : ''}`;
@@ -207,7 +209,7 @@ export function saveBillDraft(ctx) {
     if (page) addAttachment(ctx.db, { entity: 'courier_bill', entityId: bill.id, buffer: fs.readFileSync(page), filename: `${bill.id} page ${i + 2}${path.extname(page)}`, actor: ctx.actor });
   });
   closeBillDraft(ctx.db, draft.id, 'saved', bill.id);
-  return { redirect: `/bills/${enc(bill.id)}?ok=${enc(`${bill.id} saved, with the bill attached.`)}` };
+  return { redirect: savedTo(ctx, { self: `/bills/drafts/${draft.id}`, fallback: `/bills/${enc(bill.id)}` }, `${bill.id} saved, with the bill attached.`) };
 }
 
 export function discardBillDraft(ctx) {

@@ -15,6 +15,7 @@ import { enqueue } from '../notify/outbox.js';
 import { shipmentClosedCard, linkRequestCard, shortfallCard } from '../notify/cards.js';
 import { noticeChanges } from '../sellerboard/tasks.js';
 import { MARKETPLACES } from './spapi.js';
+import { retireLinkCards } from './links.js';
 import { marketplaceForWarehouse } from './warehouses.js';
 
 const DONE = new Set(['CLOSED', 'CANCELLED', 'DELETED']);
@@ -133,6 +134,7 @@ export async function syncAmazon({ db, client, now = new Date(), actor = 'amazon
 
   const after = computeLandingCosts(loadLedger(db));
   report.cards += queueEventCards(db, events, before, after, loadLedger(db), unmappedByShipment);
+  report.retired = retireLinkCards(db, { actor });
   // Shipments that just closed already explain their cost change on the closed card.
   const explained = new Set(events.filter((e) => e.type === 'closed').map((e) => e.shipment));
   report.cards += noticeChanges(db, { result: after, reason: 'after the Amazon sync', skipShipments: explained, now });

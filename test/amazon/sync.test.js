@@ -5,6 +5,7 @@ import { openLandingDb, saveLedger, loadLedger } from '../../src/landing/store.j
 import { recordedSpApi } from '../../src/amazon/recorded.js';
 import { syncAmazon } from '../../src/amazon/sync.js';
 import { applyCardReply } from '../../src/amazon/links.js';
+import { getCard } from '../../src/notify/outbox.js';
 import { unsent, awaitingReply } from '../../src/notify/outbox.js';
 
 function setup() {
@@ -74,24 +75,48 @@ test('a new shipment named with its PO links itself', async () => {
   assert.equal(awaitingReply(db).length, 0);
 });
 
-test('an unnamed shipment asks to link to the one order that fits; Y links it and renames it on Amazon', async () => {
+test('an unnamed shipment asks to link to the one order that fits; Y links it, and leaves its name on Amazon alone', async () => {
   const db = setup();
   const client = recordedSpApi({
     shipments: { UK: [shipment('FBA3', 'SHIPPED', 'FBA STA (01/03/26)')] },
     items: { FBA3: [item('ANY', 495, 0, 'X00B')] },
-    inbound: { FBA3: { inboundPlanId: 'wf1', shipmentId: 'sh9', name: 'FBA STA (01/03/26)' } },
   });
   await syncAmazon({ db, discover: true, client });
   const [card] = awaitingReply(db);
   assert.match(card.text, /New shipment FBA3 \(UK\)\n495 × Leaf B\nMatches PO-002 \(Supplier Two, 500 open\)/);
 
-  const out = await applyCardReply(db, card.id, 'y', { actor: 'Ashar', client });
+  const calls = client.calls.length;
+  const out = await applyCardReply(db, card.id, 'y', { actor: 'Ashar' });
   assert.equal(out.linked, 1);
+  assert.equal(out.message, 'Linked 1 line(s) to PO-002.');
   const s = loadLedger(db).shipments.find((x) => x.id === 'FBA3');
   assert.equal(s.items[0].po, 'PO-002');
-  assert.equal(s.name, 'PO-002 FBA STA (01/03/26)');
-  assert.deepEqual(client.calls.at(-1), ['updateShipmentName', 'UK', 'sh9', 'PO-002 FBA STA (01/03/26)']);
+  assert.equal(s.name, 'FBA STA (01/03/26)');
+  assert.equal(client.calls.length, calls, 'nothing is sent to Amazon');
   assert.match((await applyCardReply(db, card.id, 'Y', { actor: 'Atif' })).message, /Already answered/);
+});
+
+test('a link question answered after the shipment was linked by hand says so, and changes nothing', async () => {
+  const db = setup();
+  await syncAmazon({ db, discover: true, client: recordedSpApi({ shipments: { UK: [shipment('FBA3', 'SHIPPED')] }, items: { FBA3: [item('ANY', 495, 0, 'X00B')] } }) });
+  const [card] = awaitingReply(db);
+  const linkedByHand = loadLedger(db).shipments.find((x) => x.id === 'FBA3');
+  linkedByHand.items[0].po = 'PO-002';
+  saveLedger(db, { shipments: [linkedByHand] }, { actor: 'Ashar' });
+  const out = await applyCardReply(db, card.id, 'Y', { actor: 'Ashar' });
+  assert.equal(out.message, 'FBA3 is already linked to PO-002: nothing to do.');
+  assert.equal(getCard(db, card.id).reply, 'already linked');
+  assert.match((await applyCardReply(db, card.id, 'Y', { actor: 'Ashar' })).message, /out of date \(already linked\): see the Shipments page/);
+});
+
+test('the next Amazon check closes a link question whose shipment was cancelled', async () => {
+  const db = setup();
+  await syncAmazon({ db, discover: true, client: recordedSpApi({ shipments: { UK: [shipment('FBA3', 'WORKING')] }, items: { FBA3: [item('ANY', 495, 0, 'X00B')] } }) });
+  const [card] = awaitingReply(db);
+  const report = await syncAmazon({ db, discover: true, client: recordedSpApi({ shipments: { UK: [shipment('FBA3', 'CANCELLED')] }, items: { FBA3: [item('ANY', 495, 0, 'X00B')] } }) });
+  assert.deepEqual(report.retired, [card.id]);
+  assert.equal(getCard(db, card.id).reply, 'no longer needed');
+  assert.equal(awaitingReply(db).length, 0);
 });
 
 test('N leaves the shipment unlinked', async () => {

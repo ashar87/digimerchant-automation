@@ -107,6 +107,7 @@ async function handle({ db, spapi, invoiceReader, billReader, wise, qbo, people 
     actor,
     url,
     params,
+    headers: req.headers,
     ...(req.method === 'POST' ? await readBody(req) : { form: null, files: [] }),
     // Costs are recomputed from the source records on every page; nothing is cached between requests.
     get data() {

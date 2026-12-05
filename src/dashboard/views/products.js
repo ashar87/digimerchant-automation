@@ -4,6 +4,10 @@ import { text, required, compact, list } from '../forms.js';
 import { HttpError, notFound } from '../errors.js';
 import { MARKETPLACES, enc } from './common.js';
 import { versionField, assertFresh } from '../versions.js';
+import { backField, savedTo } from '../back.js';
+
+/** Saving a product goes back to where it was opened from, or else the Products list. */
+const saveBack = (id) => ({ self: `/products/${enc(id)}`, fallback: '/products' });
 
 export function productsPage(ctx) {
   const { ledger } = ctx.data;
@@ -16,12 +20,12 @@ export function productsPage(ctx) {
 <td>${p.sku || ''}</td><td>${p.asin || ''}</td><td>${p.fnsku || ''}</td><td class="small">${(p.aliases || []).join(', ')}</td></tr>`)}
 </tbody></table></div>
 <h2>Add a product</h2>
-${productForm(null)}`;
+${productForm(ctx, null)}`;
   return { title: 'Products', body };
 }
 
-function productForm(p) {
-  return html`<form class="card" method="post" action="/products${p ? `/${enc(p.id)}` : ''}">${p ? versionField(p) : ''}<div class="grid">
+function productForm(ctx, p) {
+  return html`<form class="card" method="post" action="/products${p ? `/${enc(p.id)}` : ''}">${p ? html`${versionField(p)}${backField(ctx, saveBack(p.id))}` : ''}<div class="grid">
 <div><label>Code (required)</label><input name="code" value="${p?.code || ''}" required placeholder="EGLS10"></div>
 <div><label>Marketplace</label>${select('marketplace', MARKETPLACES, p?.marketplace || 'UK', { attrs: p ? 'disabled' : '' })}</div>
 <div><label>Name</label><input name="name" value="${p?.name || ''}"></div>
@@ -38,7 +42,7 @@ export function productPage(ctx) {
   if (!p) throw notFound(`Product ${ctx.params[0]}`);
   return {
     title: p.id,
-    body: html`<p class="muted small"><a href="/products">Products</a></p><h1>${p.id}</h1>${productForm(p)}
+    body: html`<p class="muted small"><a href="/products">Products</a></p><h1>${p.id}</h1>${productForm(ctx, p)}
 <form method="post" action="/products/${enc(p.id)}/delete" data-confirm="Delete product ${p.id}?">${versionField(p)}<button class="danger">Delete product</button></form>`,
   };
 }
@@ -58,7 +62,7 @@ export function saveProduct(ctx) {
   const aliases = list(f.get('aliases'));
   if (aliases.length) product.aliases = aliases;
   saveLedger(ctx.db, { products: [product] }, { actor: ctx.actor });
-  return { redirect: `/products?ok=${enc(`${id} saved.`)}` };
+  return { redirect: existing ? savedTo(ctx, saveBack(id), `${id} saved.`) : `/products?ok=${enc(`${id} saved.`)}` };
 }
 
 export function deleteProduct(ctx) {
