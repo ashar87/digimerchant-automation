@@ -144,7 +144,14 @@ export const RATE_BAND = { min: 5.5, max: 8.5 };
 const RATE_MIN = RATE_BAND.min;
 const RATE_MAX = RATE_BAND.max;
 
-export const APP_JS = `document.querySelectorAll('table').forEach(function (t) {
+export const APP_JS = `// A row of tabs wider than the screen scrolls; start with the open one in view.
+document.querySelectorAll('.tabs').forEach(function (bar) {
+  var on = bar.querySelector('a.on');
+  if (!on) return;
+  var r = on.getBoundingClientRect(), b = bar.getBoundingClientRect();
+  if (r.right > b.right) bar.scrollLeft += r.left - b.left - 16;
+});
+document.querySelectorAll('table').forEach(function (t) {
   var ths = t.querySelectorAll('thead th');
   var heads = Array.prototype.map.call(ths, function (th) { return th.textContent.trim(); });
   if (!heads.length) return;
@@ -310,6 +317,10 @@ tr.group th{padding-top:16px;color:var(--ink);font-size:15px;text-transform:none
 .ok{background:var(--ok-bg);color:var(--ok)}.wait{background:var(--wait-bg);color:var(--wait)}.est{background:var(--est-bg);color:var(--est)}
 .warn{background:var(--warn-bg);color:var(--warn)}.bad{background:var(--bad-bg);color:var(--bad)}
 .muted{color:var(--muted)}.small{font-size:13px}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:4px 0 14px;overflow-x:auto;scrollbar-width:none}
+.tabs a{white-space:nowrap;color:var(--muted);padding:8px 14px;min-height:44px;display:flex;align-items:center;gap:6px;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs a:hover{text-decoration:none;color:var(--ink)}
+.tabs a.on{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
 .chip-filters{margin:0 0 12px}
 .chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 6px}
 .chips-label{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;min-width:92px}
