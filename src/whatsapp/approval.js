@@ -68,7 +68,10 @@ export function createApprovalFlow(client) {
         }
       }, 20_000);
     });
-    const msg = await client.sendMessage(selfChatId(), text);
+    // sendSeen would mark the chat read; and WhatsApp counts your own messages
+    // as read anyway, so the chat is flagged unread to show there's a new card.
+    const msg = await client.sendMessage(selfChatId(), text, { sendSeen: false });
+    client.markChatUnread(selfChatId()).catch((err) => log.warn(`could not mark the self-chat unread: ${err.message}`));
     const key = messageKey(msg?.id) || (await echo);
     if (key) sentByBot.add(key);
     else log.warn('sent a message to the self-chat but could not learn its id; replies to it must quote the ref (e.g. Y A20)');
