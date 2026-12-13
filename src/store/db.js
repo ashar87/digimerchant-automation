@@ -139,7 +139,9 @@ const _byRef = db.prepare('SELECT * FROM candidates WHERE ref = ?');
 export const getCandidateByRef = (ref) => _byRef.get(String(ref).toUpperCase());
 
 const _byMsg = db.prepare('SELECT * FROM candidates WHERE approval_msg_id = ?');
-export const getCandidateByApprovalMsg = (msgId) => _byMsg.get(msgId);
+const _byMsgHash = db.prepare("SELECT * FROM candidates WHERE approval_msg_id LIKE '%' || ? ORDER BY created_at DESC LIMIT 1");
+/** By the card's message key; else by its per-message hash, since one side may address the chat by LID, the other by number. */
+export const getCandidateByApprovalMsg = (msgId, hash = null) => _byMsg.get(msgId) || (hash ? _byMsgHash.get(`_${hash}`) : undefined);
 
 const _pending = db.prepare("SELECT * FROM candidates WHERE status = 'pending' ORDER BY created_at ASC");
 export const listPending = () => _pending.all();

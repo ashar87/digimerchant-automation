@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openLandingDb } from '../../src/landing/store.js';
-import { enqueue, getCard, unsent } from '../../src/notify/outbox.js';
+import { enqueue, findByWaMessage, getCard, markSent, unsent } from '../../src/notify/outbox.js';
 import { deliverOutbox, parseCardAnswer, withAnswerLine } from '../../src/notify/deliver.js';
 
 function queue(db) {
@@ -48,4 +48,14 @@ test('answers by number are understood; anything else is not', () => {
 
 test('a card without the generic reply line still gets the numbered one', () => {
   assert.match(withAnswerLine({ id: 4, text: '✂️ FBA3 carries A from PO-1 and PO-2.' }), /✂️ FBA3[\s\S]*\nReply \*Y #4\*/);
+});
+
+test('a reply quoting a card finds it even when the chat is addressed by LID instead of number', () => {
+  const db = openLandingDb(':memory:');
+  const q = enqueue(db, { kind: 'link_request', text: '🔗 New shipment FBA2', needsReply: true });
+  markSent(db, q, 'true_447000000001@c.us_3EB0ABCDEF');
+  assert.equal(findByWaMessage(db, 'true_447000000001@c.us_3EB0ABCDEF').id, q);
+  assert.equal(findByWaMessage(db, 'true_999000000001@lid_3EB0ABCDEF', '3EB0ABCDEF').id, q);
+  assert.equal(findByWaMessage(db, 'true_999000000001@lid_3EB0ABCDEF'), undefined); // no hash given: exact only
+  assert.equal(findByWaMessage(db, 'x', 'OTHERHASH'), undefined);
 });
