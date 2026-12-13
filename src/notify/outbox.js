@@ -31,8 +31,11 @@ export function awaitingReply(db) {
   return db.prepare('SELECT * FROM outbox WHERE needs_reply = 1 AND reply IS NULL ORDER BY id').all().map(parse);
 }
 
-export function findByWaMessage(db, waMessageId) {
-  return parse(db.prepare('SELECT * FROM outbox WHERE wa_message_id = ?').get(waMessageId));
+/** By the card's message key; else by its per-message hash (the chat may be addressed by LID on one side, by number on the other). */
+export function findByWaMessage(db, waMessageId, hash = null) {
+  const row = db.prepare('SELECT * FROM outbox WHERE wa_message_id = ?').get(waMessageId)
+    || (hash ? db.prepare("SELECT * FROM outbox WHERE wa_message_id LIKE '%' || ? ORDER BY id DESC LIMIT 1").get(`_${hash}`) : undefined);
+  return parse(row);
 }
 
 export function getCard(db, id) {

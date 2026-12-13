@@ -4,6 +4,7 @@ import { writeHealth } from './health.js';
 import { log } from './logger.js';
 import { createWhatsAppClient, describeMessage } from './whatsapp/client.js';
 import { createApprovalFlow } from './whatsapp/approval.js';
+import { createBusinessLink } from './whatsapp/business.js';
 import { createBuffer } from './extract/buffer.js';
 import { extractTasks } from './extract/classifier.js';
 import { toBufferMessage } from './media/ingest.js';
@@ -25,6 +26,9 @@ try {
 
 const client = createWhatsAppClient();
 const approval = createApprovalFlow(client);
+// Cards come from the Business number when it's linked (npm run link:business), else to the self-chat.
+const business = createBusinessLink({ approval, onLost: (reason) => shutdown(`Business WhatsApp disconnected (${reason})`) });
+let businessStarting = false;
 const startedAt = Math.floor(Date.now() / 1000) - config.catchUpMinutes * 60;
 // The supplier group: invoices, courier bills and Wise payments, never tasks.
 const groupIntake = createGroupIntake({ client, chats, db: () => store.landingDb(), log, onQueued: () => deliverCards() });
@@ -73,6 +77,8 @@ client.on('message_create', async (msg) => {
       await approval.handleReply(msg, m);
       return;
     }
+    // Your chat with the Business number: its side of the link handles your replies.
+    if (business.isBusinessChat(m.chatId)) return;
 
     if (groupIntake.has(m.chatId)) {
       if (m.timestamp < startedAt || store.alreadySeen(m.id)) return;
@@ -240,6 +246,13 @@ client.on('ready', async () => {
   log.info(`model: ${p.name} / ${model} · media: ${media.join(', ') || 'text only'}`);
   log.info(`flushing after ${config.flushIdleSeconds}s idle · min confidence ${config.minConfidence}${config.dryRun ? ' · DRY RUN' : ''}`);
 
+  businessStarting = true;
+  try {
+    await business.start();
+  } finally {
+    businessStarting = false;
+  }
+
   const pending = store.listPending();
   if (pending.length) {
     log.info(`${pending.length} task(s) still awaiting your decision`);
@@ -332,7 +345,7 @@ setInterval(checkLibrary, 24 * 3600_000).unref();
 /* Cards the dashboard queued (Amazon sync, bills, cost changes) go out from here, the one WhatsApp session. */
 let delivering = false;
 async function deliverCards() {
-  if (!isReady || delivering) return;
+  if (!isReady || delivering || businessStarting) return;
   delivering = true;
   try {
     const n = await approval.deliverOutbox();
@@ -357,6 +370,7 @@ async function shutdown(signal) {
   log.warn(`${signal} — flushing buffered conversations before exit`);
   await buffer.flushAll();
   await groupIntake.flushAll().catch((err) => log.error('could not take in the supplier group’s last files:', err.message));
+  await business.destroy();
   await client.destroy().catch(() => {});
   process.exit(0);
 }

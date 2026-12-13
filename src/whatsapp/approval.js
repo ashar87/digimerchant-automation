@@ -5,7 +5,7 @@ import { addWhatsAppTask } from '../tasks/board.js';
 import { findByWaMessage, getCard } from '../notify/outbox.js';
 import { deliverOutbox, parseCardAnswer } from '../notify/deliver.js';
 import { applyCardReply } from '../amazon/links.js';
-import { messageKey, widString } from './ids.js';
+import { messageHash, messageKey, widString } from './ids.js';
 import { shortDate } from '../util/time.js';
 
 /** IDs of messages this bot sent. They come back through message_create as fromMe. */
@@ -53,6 +53,29 @@ export function createApprovalFlow(client) {
     return true;
   }
 
+  /**
+   * Where cards go: from the Business number to Ashar's personal one when it's
+   * linked and connected (see business.js), else to the self-chat.
+   */
+  let outlet = null; // { client, to }
+  const setOutlet = (o) => { outlet = o; };
+
+  async function deliver(text) {
+    const via = outlet;
+    if (via) {
+      try {
+        return await via.client.sendMessage(via.to, text);
+      } catch (err) {
+        log.error(`could not send from the Business WhatsApp (${err.message}); sending to the self-chat instead`);
+      }
+    }
+    // sendSeen would mark the chat read; and WhatsApp counts your own messages
+    // as read anyway, so the chat is flagged unread to show there's a new card.
+    const msg = await client.sendMessage(selfChatId(), text, { sendSeen: false });
+    client.markChatUnread(selfChatId()).catch((err) => log.warn(`could not mark the self-chat unread: ${err.message}`));
+    return msg;
+  }
+
   async function send(text) {
     if (config.dryRun) {
       log.warn('DRY_RUN: would send to self chat:\n' + text);
@@ -68,10 +91,7 @@ export function createApprovalFlow(client) {
         }
       }, 20_000);
     });
-    // sendSeen would mark the chat read; and WhatsApp counts your own messages
-    // as read anyway, so the chat is flagged unread to show there's a new card.
-    const msg = await client.sendMessage(selfChatId(), text, { sendSeen: false });
-    client.markChatUnread(selfChatId()).catch((err) => log.warn(`could not mark the self-chat unread: ${err.message}`));
+    const msg = await deliver(text);
     const key = messageKey(msg?.id) || (await echo);
     if (key) sentByBot.add(key);
     else log.warn('sent a message to the self-chat but could not learn its id; replies to it must quote the ref (e.g. Y A20)');
@@ -104,7 +124,7 @@ export function createApprovalFlow(client) {
   }
 
   /**
-   * Handles a message you typed in your own self-chat. Returns true if it was a
+   * Handles a message you typed in your own self-chat, or sent to the Business number. Returns true if it was a
    * command we understood (so the caller knows not to process it further).
    */
   async function handleReply(msg, described) {
@@ -115,12 +135,12 @@ export function createApprovalFlow(client) {
     // Belt and braces: message_create can fire for a card before sendMessage
     // resolves, so also recognise our own output by its shape.
     if (BOT_PREFIXES.some((p) => body.startsWith(p))) return true;
-    log.info(`self-chat: "${body.slice(0, 40)}"${described.hasQuotedMsg ? ' (a reply to a card)' : ''}`);
+    log.info(`from you: "${body.slice(0, 40)}"${described.hasQuotedMsg ? ' (a reply to a card)' : ''}`);
 
     // 1. Reply-to-card form: quote the card and just say Y / N / E <title>
     if (described.hasQuotedMsg) {
       const quoted = await msg.getQuotedMessage();
-      const candidate = store.getCandidateByApprovalMsg(messageKey(quoted.id));
+      const candidate = store.getCandidateByApprovalMsg(messageKey(quoted.id), messageHash(quoted.id));
       if (candidate) {
         const parsed = parseVerb(body);
         if (!parsed) {
@@ -131,7 +151,7 @@ export function createApprovalFlow(client) {
         return true;
       }
       // …or one of the dashboard's questions (link this shipment to a PO?)
-      const card = findByWaMessage(store.landingDb(), messageKey(quoted.id));
+      const card = findByWaMessage(store.landingDb(), messageKey(quoted.id), messageHash(quoted.id));
       if (card?.needs_reply) {
         // Sellerboard change cards also take W: wait until Amazon closes the shipment.
         const wait = card.payload?.wait && /^(w|wait)$/i.test(body);
@@ -250,12 +270,12 @@ export function createApprovalFlow(client) {
     return send([`📋 *${pending.length} awaiting your call*`, '', ...lines, '', 'Reply *Y <ref>* / *N <ref>*, or *Y all*.'].join('\n'));
   }
 
-  return { init, sendCard, handleReply, sendPendingList, send, selfChatId, isSelfChat, selfIds: () => selfIds, sentByBot, deliverOutbox: () => deliverOutbox(store.landingDb(), send) };
+  return { init, setOutlet, noteEcho, sendCard, handleReply, sendPendingList, send, selfChatId, isSelfChat, selfIds: () => selfIds, sentByBot, deliverOutbox: () => deliverOutbox(store.landingDb(), send) };
 }
 
 const BOT_PREFIXES = ['📥', '✏️', '🔔', '📋', '✅', '🗑️', '⚠️', '✨', '🔁', '📦', '🔗', '✂️', '💷', '🧾', '🗒️', '*Commands*', "Didn't catch that", 'No task [', 'No question #', 'Nothing pending', '['];
 
-const HELP = `*Commands* (type these to yourself)
+const HELP = `*Commands* (send these in this chat)
 *Y* / *N* — reply to a task card to add or skip it
 *E <new title>* — reply to a card to reword it, then add
 *Y A3* / *N A3* — decide a card by its ref without replying

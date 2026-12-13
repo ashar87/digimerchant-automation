@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node src/index.js",
     "chats": "node scripts/list-chats.js",
+    "link:business": "node scripts/link-business.js",
     "setup:notion": "node scripts/setup-notion.js",
     "replay": "node scripts/replay.js",
     "models": "node scripts/models.js",

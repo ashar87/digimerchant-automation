@@ -12,9 +12,9 @@ const { Client, LocalAuth } = pkg;
  * way WhatsApp Web does — your phone stays the source of truth, and the session
  * is cached in data/wa-session so you only scan the QR code once.
  */
-export function createWhatsAppClient() {
+export function createWhatsAppClient({ sessionPath = config.sessionPath, name = 'WhatsApp', onQr = null, onDisconnected = null } = {}) {
   // A previous run killed mid-flight would otherwise cost you a fresh QR scan.
-  clearStaleChromeLocks(config.sessionPath);
+  clearStaleChromeLocks(sessionPath);
   warnIfArmWithoutSystemChromium();
 
   if (config.waWebVersion) {
@@ -22,11 +22,11 @@ export function createWhatsAppClient() {
     // Every start: while it runs, WhatsApp Web downloads its newest build, and without
     // this the next start uses that instead of the pin (tested 13 Oct 2026: not clearing
     // gave build 2.3000.1050155565 and a stuck start; clearing connected in ~20s).
-    const cleared = clearWebAppCache(config.sessionPath);
-    log.info(`WhatsApp Web pinned to ${config.waWebVersion}${cleared.length ? ` (cleared its cached app: ${cleared.join(', ')})` : ''}`);
+    const cleared = clearWebAppCache(sessionPath);
+    log.info(`${name}: WhatsApp Web pinned to ${config.waWebVersion}${cleared.length ? ` (cleared its cached app: ${cleared.join(', ')})` : ''}`);
   }
   const client = new Client({
-    authStrategy: new LocalAuth({ dataPath: config.sessionPath }),
+    authStrategy: new LocalAuth({ dataPath: sessionPath }),
     // strict: a missing page file stops the start loudly instead of quietly using the live version.
     ...(config.waWebVersion ? { webVersion: config.waWebVersion, webVersionCache: { type: 'local', path: config.waWebCachePath, strict: true } } : {}),
     puppeteer: {
@@ -46,6 +46,7 @@ export function createWhatsAppClient() {
   });
 
   client.on('qr', (qr) => {
+    if (onQr) return onQr(qr);
     console.log('\nScan this with WhatsApp → Settings → Linked devices → Link a device:\n');
     qrcode.generate(qr, { small: true });
   });
@@ -55,14 +56,15 @@ export function createWhatsAppClient() {
   client.on('authenticated', () => {
     if (announced) return;
     announced = true;
-    log.ok('WhatsApp authenticated — session saved, no QR needed next time');
+    log.ok(`${name} authenticated — session saved, no QR needed next time`);
   });
 
-  client.on('auth_failure', (m) => log.error('WhatsApp auth failed:', m));
+  client.on('auth_failure', (m) => log.error(`${name} auth failed:`, m));
   // Progress while WhatsApp Web loads, so a start that stalls shows where.
-  client.on('loading_screen', (percent, message) => log.info(`WhatsApp loading ${percent}% ${message || ''}`.trim()));
-  client.on('change_state', (state) => log.info(`WhatsApp state: ${state}`));
+  client.on('loading_screen', (percent, message) => log.info(`${name} loading ${percent}% ${message || ''}`.trim()));
+  client.on('change_state', (state) => log.info(`${name} state: ${state}`));
   client.on('disconnected', (reason) => {
+    if (onDisconnected) return onDisconnected(reason);
     log.error('WhatsApp disconnected:', reason, '- exiting so your process manager can restart it');
     process.exit(1);
   });
