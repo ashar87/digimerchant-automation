@@ -192,6 +192,11 @@ client.on('change_state', (s) => step(`state:${s}`));
         const out = await original(...args);
         step('attachEventListeners:done');
         return out;
+      } catch (err) {
+        // Thrown inside WhatsApp Web's callback, so otherwise swallowed without a trace.
+        step('attachEventListeners:failed');
+        log.error('WhatsApp start-up failed attaching its listeners:', err?.stack || err?.message || err);
+        throw err;
       } finally {
         clearTimeout(hung);
       }
