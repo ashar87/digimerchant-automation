@@ -31,13 +31,19 @@ const unmarkBusinessLinked = () => fs.rmSync(MARKER, { force: true });
 export function createBusinessLink({ approval, onLost }) {
   let client = null;
   let ready = false;
+  let starting = null; // the start in progress or done, so a second one is never begun
   const ids = new Set(); // the Business number's own chat ids (…@c.us and …@lid), as Owner's side sees them
 
-  /** Starts it if linked; resolves once it's ready or has given up (never rejects). */
-  async function start() {
-    if (!isBusinessLinked()) return false;
+  /**
+   * Starts it if linked; resolves once it's ready or has given up (never rejects).
+   * The personal session's 'ready' fires again whenever WhatsApp Web reloads: a
+   * start already under way or done is left as it is, not begun a second time.
+   */
+  function start() {
+    if (!isBusinessLinked()) return Promise.resolve(false);
+    if (starting) return starting;
     log.info('starting the Business WhatsApp…');
-    return new Promise((resolve) => {
+    starting = new Promise((resolve) => {
       let settled = false;
       let gaveUp = false;
       const done = (ok) => {
@@ -55,6 +61,7 @@ export function createBusinessLink({ approval, onLost }) {
         ready = false;
         const c = client;
         client = null;
+        starting = null; // a later start may try again
         done(false);
         await c?.destroy().catch(() => {});
         await approval.send(`⚠️ The Business WhatsApp ${why}, so cards are coming here to your self-chat for now.${unlink ? '\nTo link it again: npm run link:business on the server.' : ''}`).catch(() => {});
@@ -111,6 +118,7 @@ export function createBusinessLink({ approval, onLost }) {
 
       client.initialize().catch((err) => giveUp(`couldn't start (${err.message})`));
     });
+    return starting;
   }
 
   return {
