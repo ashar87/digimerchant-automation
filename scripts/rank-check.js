@@ -7,6 +7,7 @@
  *   npm run rank:check                    # every marketplace
  *   npm run rank:check -- --market UK     # just one
  *   npm run rank:check -- --dry-run       # works on a copy; nothing saved or queued
+ *   npm run rank:check -- --no-retry      # don't come back ~25 minutes later for searches that failed
  *
  * Runs each morning on the server (deploy/digimerchant-rankings.timer).
  */
@@ -16,13 +17,14 @@ import path from 'node:path';
 import puppeteer from 'puppeteer';
 import { config } from '../src/config.js';
 import { openLandingDb } from '../src/landing/store.js';
-import { openSearch, MARKETS } from '../src/ranking/amazon.js';
+import { openSearch, pruneShots, MARKETS } from '../src/ranking/amazon.js';
 import { runRankChecks } from '../src/ranking/run.js';
 import { listKeywords } from '../src/ranking/keywords.js';
 import { unsent } from '../src/notify/outbox.js';
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
+const noRetry = args.includes('--no-retry');
 const at = args.indexOf('--market');
 const market = at >= 0 ? String(args[at + 1]).toUpperCase() : null;
 if (at >= 0 && !MARKETS[market]) {
@@ -46,21 +48,48 @@ if (!wanted.some((k) => k.asin)) {
   process.exit(0);
 }
 
-// The same switches the WhatsApp listener's browser needs on this server.
-const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] });
-// Stopped part-way (a reboot, a timeout): close the browser rather than orphan it.
-for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => browser.close().finally(() => process.exit(130)));
+// A browser of its own for each window, closed with it: nothing is left running
+// while the check waits to try failed searches again.
+const browsers = new Set();
+async function open(m) {
+  // The same switches the WhatsApp listener's browser needs on this server.
+  const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] });
+  browsers.add(browser);
+  const close = async () => {
+    browsers.delete(browser);
+    await browser.close().catch(() => {});
+  };
+  try {
+    const window = await openSearch(browser, m, { shots: dryRun ? null : config.rankShotsDir });
+    return {
+      search: window.search,
+      close: async () => {
+        await window.close();
+        await close();
+      },
+    };
+  } catch (err) {
+    await close();
+    throw err;
+  }
+}
+const closeAll = () => Promise.all([...browsers].map((b) => b.close().catch(() => {})));
+// Stopped part-way (a reboot, a timeout): close the browsers rather than orphan them.
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => closeAll().finally(() => process.exit(130)));
+
+if (!dryRun) pruneShots(config.rankShotsDir);
 let report;
 try {
   report = await runRankChecks({
     db,
-    open: (m) => openSearch(browser, m),
+    open,
     ...(market ? { markets: [market] } : {}),
+    ...(noRetry ? { retryAfterMs: 0 } : {}),
     link: config.dashboardUrl ? `${config.dashboardUrl.replace(/\/$/, '')}/rankings` : null,
     log: (line) => console.log(`  ${line}`),
   });
 } finally {
-  await browser.close();
+  await closeAll();
 }
 
 console.log(`${dryRun ? 'Dry run, nothing saved. ' : ''}${Object.entries(report.markets).map(([m, t]) => `${m}: ${t.found} found, ${t.not_found} not in the results, ${t.failed} not checked`).join('; ')}. ${report.changes} significant change(s).`);
