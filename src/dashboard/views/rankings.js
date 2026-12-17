@@ -9,7 +9,9 @@ import { config } from '../../config.js';
 import { MARKET_ORDER, listKeywords, getKeyword, addKeywords, setActive, removeKeyword, checksSince, checksFor, getCheck } from '../../ranking/keywords.js';
 import { move, placeText } from '../../ranking/changes.js';
 import { PAGES } from '../../ranking/run.js';
-import { MARKETS } from '../../ranking/amazon.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { MARKETS, SHOT_NAME, shotKept } from '../../ranking/amazon.js';
 import { lastSync } from './amazon.js';
 import { productOptions, enc } from './common.js';
 import { LINES, OTHER, lineOf } from '../../ranking/lines.js';
@@ -17,6 +19,8 @@ import { LINES, OTHER, lineOf } from '../../ranking/lines.js';
 const DAY = 864e5;
 const day = (iso) => new Date(iso).toLocaleDateString('en-GB', { timeZone: config.timezone, day: 'numeric', month: 'short' });
 const dayTime = (iso) => new Date(iso).toLocaleString('en-GB', { timeZone: config.timezone, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+// A failed check's picture of the Amazon page, while it's still kept.
+const shotLink = (c) => (c?.shot && shotKept(c.at) ? html` <a class="small" href="/rankings/shots/${c.shot}" target="_blank" rel="noopener">See what Amazon showed</a>` : '');
 const searchUrl = (k) => `https://${MARKETS[k.marketplace].host}/s?k=${enc(k.keyword)}`;
 
 /** What a row shows: the latest good reading, the one before it, and the one a week earlier. Exported for tests. */
@@ -168,7 +172,7 @@ export function rankingsPage(ctx) {
 
   const row = ({ k, s, history }) => html`<tr${k.active ? '' : raw(' style="opacity:.55"')}><td><a href="/rankings/${k.id}">${k.code}</a>${k.active ? '' : html` <span class="badge wait">Paused</span>`}${k.asin ? '' : html`<div class="small"><a href="/products/${enc(k.product)}">No ASIN: add it so it can be checked</a></div>`}</td>
 <td class="n">${rankCell(s.latest)}</td><td>${pageCell(s.latest)}</td><td class="n">${delta(s.previous, s.latest)}</td><td class="n">${delta(s.weekAgo, s.latest)}</td><td>${sparkline(history, now)}</td>
-<td class="small muted">${s.latest ? day(s.latest.at) : ''}${s.failed ? html` <span class="badge warn" title="${s.failed.note || ''}">Not checked ${day(s.failed.at)}</span>` : ''}</td></tr>`;
+<td class="small muted">${s.latest ? day(s.latest.at) : ''}${s.failed ? html` <span class="badge warn" title="${s.failed.note || ''}">Not checked ${day(s.failed.at)}</span>${shotLink(s.failed)}` : ''}</td></tr>`;
 
   const table = (m) => html`<h2>${MARKETS[m].host.replace('www.', '')}</h2>
 <div class="card scroll"><table><thead><tr><th>Product</th><th class="n key">Place</th><th>Where</th><th class="n">Since last check</th><th class="n">In a week</th><th>30 days</th><th>Checked</th></tr></thead>
@@ -241,7 +245,7 @@ ${k.asin ? '' : html`<p class="notice">This product has no ASIN, so it can’t b
 <form method="post" action="/rankings/${k.id}/active"><button class="ghost" name="active" value="${k.active ? '0' : '1'}">${k.active ? 'Pause' : 'Start checking again'}</button></form>
 <form method="post" action="/rankings/${k.id}/delete" data-confirm="Remove this keyword and its history? Pausing keeps the history."><button class="danger">Remove</button></form></div>
 ${checks.length ? html`<h2>Checks</h2><div class="card scroll"><table><thead><tr><th>When</th><th class="n key">Place</th><th>Where</th><th></th></tr></thead><tbody>
-${[...checks].reverse().map((c) => html`<tr><td>${dayTime(c.at)}</td><td class="n">${c.outcome === 'failed' ? html`<span class="muted">Not checked</span>` : rankCell(c)}</td><td>${pageCell(c)}</td><td class="small">${c.outcome === 'failed' ? c.note : c.changed_from ? html`<span class="badge wait">Big change</span>` : ''}</td></tr>`)}
+${[...checks].reverse().map((c) => html`<tr><td>${dayTime(c.at)}</td><td class="n">${c.outcome === 'failed' ? html`<span class="muted">Not checked</span>` : rankCell(c)}</td><td>${pageCell(c)}</td><td class="small">${c.outcome === 'failed' ? html`${c.note}${shotLink(c)}` : c.changed_from ? html`<span class="badge wait">Big change</span>` : ''}</td></tr>`)}
 </tbody></table></div>` : ''}`;
   return { title: `${k.keyword} · ${k.code} ${k.marketplace}`, body };
 }
@@ -265,4 +269,17 @@ export function deleteRankKeyword(ctx) {
   const k = find(ctx);
   removeKeyword(ctx.db, k.id, { actor: ctx.actor });
   return { redirect: `${lineLink(k.code)}&ok=${enc(`“${k.keyword}” removed from ${k.product}.`)}` };
+}
+
+/** The picture of a page a search failed on. */
+export function rankShot(ctx) {
+  const name = ctx.params[0];
+  if (!SHOT_NAME.test(name)) throw notFound('That picture');
+  let body;
+  try {
+    body = fs.readFileSync(path.join(config.rankShotsDir, name));
+  } catch {
+    throw new HttpError(404, 'That picture has gone: they’re kept for two weeks.');
+  }
+  return { body, type: 'image/jpeg', headers: { 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store' } };
 }

@@ -5,7 +5,7 @@ import { openLandingDb, saveLedger } from '../../src/landing/store.js';
 import { addKeywords, listKeywords, getKeyword, getCheck, setActive, checksFor } from '../../src/ranking/keywords.js';
 import { isSignificant, changesCard } from '../../src/ranking/changes.js';
 import { runRankChecks, rankingItems } from '../../src/ranking/run.js';
-import { Refused } from '../../src/ranking/amazon.js';
+import { Refused, RobotCheck } from '../../src/ranking/amazon.js';
 import { unsent } from '../../src/notify/outbox.js';
 import { createDashboard } from '../../src/dashboard/server.js';
 import { standing, byKeyword, bestPlace } from '../../src/dashboard/views/rankings.js';
@@ -48,7 +48,8 @@ function amazon(places, { pageSize = 10, lastPage = 3, fail = {} } = {}) {
   };
   return { open, log };
 }
-const run = (db, a, day = 1, extra = {}) => runRankChecks({ db, open: a.open, pauseMs: 0, now: () => new Date(Date.UTC(2026, 11, day, 7, 15)), ...extra });
+const waited = [];
+const run = (db, a, day = 1, extra = {}) => runRankChecks({ db, open: a.open, pauseMs: 0, wait: async (ms) => void (ms && waited.push(ms)), now: () => new Date(Date.UTC(2026, 11, day, 7, 15)), ...extra });
 const latest = (db, product, keyword) => checksFor(db, listKeywords(db).find((k) => k.product === product && k.keyword === keyword).id).at(-1);
 
 test('what counts as a significant change', () => {
@@ -124,7 +125,7 @@ test('a robot check ends that marketplace for the day, and is never a lost ranki
   const ok = { 'UK|gold leaf': { B0GOLD: 1 }, 'US|gold leaf': { B0GOLD: 1 }, 'US|gold foil': { B0GOLD: 1 } };
   await run(db, amazon(ok), 1);
   const told = listKeywords(db).map((k) => k.told);
-  const a = amazon(ok, { fail: { US: new Refused('Amazon asked to check it wasn’t a robot') } });
+  const a = amazon(ok, { fail: { US: new RobotCheck('Amazon asked to check it wasn’t a robot') } });
   const r = await run(db, a, 2);
   assert.deepEqual(a.log.searches, ['UK|gold leaf|1', 'US|gold leaf|1'], 'asked once, then left alone');
   assert.equal(r.markets.US.failed, 2);
@@ -133,10 +134,46 @@ test('a robot check ends that marketplace for the day, and is never a lost ranki
   assert.deepEqual(listKeywords(db).map((k) => k.told), told);
   const now = Date.UTC(2026, 11, 2, 12);
   assert.equal(rankingItems(db, { now }).length, 0, 'one bad day is left alone');
-  await run(db, amazon(ok, { fail: { US: new Refused('Amazon asked to check it wasn’t a robot') } }), 3);
+  await run(db, amazon(ok, { fail: { US: new RobotCheck('Amazon asked to check it wasn’t a robot') } }), 3);
   assert.match(rankingItems(db, { now: now + 864e5 })[0].title, /amazon\.com couldn’t be read two checks running/);
   await run(db, amazon(ok), 4);
   assert.equal(rankingItems(db, { now: now + 2 * 864e5 }).length, 0);
+});
+
+test('a marketplace turned away is tried once more, 25 minutes later, in a new window', async () => {
+  const db = setup();
+  addKeywords(db, 'GOLD-UK', ['gold leaf'], { actor: 'Ashar' });
+  addKeywords(db, 'GOLD-US', ['gold leaf', 'gold foil'], { actor: 'Ashar' });
+  const ok = { 'UK|gold leaf': { B0GOLD: 1 }, 'US|gold leaf': { B0GOLD: 1 }, 'US|gold foil': { B0GOLD: 1 } };
+  const refused = Object.assign(new Refused('Amazon turned the request away (503)'), { shot: '20261215T071824-US-1.jpg' });
+  waited.length = 0;
+  const a = amazon(ok, { fail: { US: (window) => (window === 0 ? refused : null) } });
+  const r = await run(db, a);
+  assert.deepEqual(waited, [25 * 60_000]);
+  assert.deepEqual(a.log.opened, ['UK', 'US', 'US'], 'UK was fine, so only US goes again');
+  assert.deepEqual([r.markets.US.found, r.markets.US.failed, r.errors], [2, 0, []]);
+  assert.equal(latest(db, 'GOLD-US', 'gold foil').rank, 1);
+
+  // Still failing the second time: recorded as not checked, with the latest picture.
+  const later = Object.assign(new Refused('Amazon turned the request away (503)'), { shot: '20261215T074500-US-1.jpg' });
+  const b = amazon(ok, { fail: { US: (window) => (window === 0 ? refused : later) } });
+  const r2 = await run(db, b, 2);
+  assert.equal(r2.markets.US.failed, 2);
+  assert.deepEqual([latest(db, 'GOLD-US', 'gold leaf').outcome, latest(db, 'GOLD-US', 'gold leaf').shot], ['failed', '20261215T074500-US-1.jpg']);
+
+  // Turned off (a manual run): no second go.
+  const c = amazon(ok, { fail: { US: refused } });
+  await run(db, c, 3, { retryAfterMs: 0 });
+  assert.deepEqual(c.log.opened, ['UK', 'US']);
+});
+
+test('a robot check is not tried again later', async () => {
+  const db = setup();
+  addKeywords(db, 'GOLD-US', ['gold leaf'], { actor: 'Ashar' });
+  waited.length = 0;
+  const a = amazon({}, { fail: { US: new RobotCheck('Amazon asked to check it wasn’t a robot') } });
+  await run(db, a);
+  assert.deepEqual([a.log.opened, waited], [['US'], []]);
 });
 
 test('a later page failing: what was already found counts, the rest is unknown', async () => {
@@ -262,6 +299,13 @@ test('the page: add, look, pause and remove', async () => {
     assert.doesNotMatch(await get('/rankings'), /class="chips"/, 'no marketplace filter on the overview');
     const id = listKeywords(db).find((k) => k.keyword === 'gold leaf').id;
     assert.match(await get(`/rankings/${id}`), /<svg[\s\S]*Big change/);
+    // A failed search links to its picture while it's kept; odd names are never read from disk.
+    const shot = `${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}-UK-1.jpg`;
+    await run(db, amazon({}, { fail: { UK: Object.assign(new Refused('Amazon turned the request away (503)'), { shot }) } }), 3, { retryAfterMs: 0, now: () => new Date() });
+    assert.match(await get(`/rankings/${id}`), new RegExp(`href="/rankings/shots/${shot}"[^>]*>See what Amazon showed`));
+    assert.match(await get('/rankings?line=other'), /Not checked[^<]*<\/span> <a class="small" href="\/rankings\/shots\//);
+    assert.equal((await fetch(`${base}/rankings/shots/..%2F..%2F.env`, { headers })).status, 404);
+    assert.equal((await fetch(`${base}/rankings/shots/20990101T000000-UK-1.jpg`, { headers })).status, 404);
     await post(`/rankings/${id}/active`, { active: '0' });
     assert.match(await get(`/rankings/${id}`), /Paused/);
     await post(`/rankings/${id}/delete`, {});

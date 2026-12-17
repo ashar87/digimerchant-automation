@@ -6,15 +6,21 @@
  * Amazon's results vary a little from one window to the next, so a big move is
  * looked at again in a second private window before it's believed: the reading
  * nearer the last reported one is kept.
+ *
+ * Searches Amazon turned away or that didn't load are tried once more about 25
+ * minutes after the first pass, in a new window. A robot check isn't: that
+ * marketplace waits for tomorrow.
  */
 import { enqueue } from '../notify/outbox.js';
 import { listKeywords, getCheck, MARKET_ORDER } from './keywords.js';
 import { isSignificant, move, changesCard } from './changes.js';
-import { Refused } from './amazon.js';
+import { Refused, RobotCheck } from './amazon.js';
 
 export const PAGES = 3;
 export const PAUSE_MS = 8_000;
 const GIVE_UP_AFTER = 3; // searches failing in a row
+// Turned away or not loading: come back once, this long after the first pass, in a new window.
+export const RETRY_AFTER_MS = 25 * 60_000;
 
 /**
  * Where each ASIN comes for a keyword: Map(asin → reading). Stops as soon as all
@@ -41,16 +47,17 @@ async function readKeyword(search, keyword, asins, { pages, pause }) {
   return new Map([...asins].map((a) => [a, { ...(found.get(a) || { outcome: 'not_found' }), searched: before }]));
 }
 
-/** Reads a set of searches in one private window. Returns { readings: Map(keyword → Map(asin → reading)), error }. */
+/** Reads a set of searches in one private window. Returns { readings: Map(keyword → Map(asin → reading)), error, robot }. */
 async function readMarket({ open, market, searches, pages, pause, log }) {
   const readings = new Map();
   let error = null;
+  let robot = false;
   let stopped = null;
   let failing = 0;
   let session = null;
   let first = true;
   for (const [keyword, asins] of searches) {
-    const failed = (note, partial = new Map()) => readings.set(keyword, new Map([...asins].map((a) => [a, partial.get(a) || { outcome: 'failed', note }])));
+    const failed = (note, partial = new Map(), shot = null) => readings.set(keyword, new Map([...asins].map((a) => [a, partial.get(a) || { outcome: 'failed', note, shot }])));
     if (stopped) {
       failed(stopped);
       continue;
@@ -64,31 +71,63 @@ async function readMarket({ open, market, searches, pages, pause, log }) {
       log(`${market} “${keyword}” ✓`);
     } catch (err) {
       error = err.message;
-      failed(err.message, err.partial);
+      robot ||= err instanceof RobotCheck;
+      failed(err.message, err.partial, err.shot);
       log(`${market} “${keyword}” ✗ ${err.message}`);
       if (err instanceof Refused || ++failing >= GIVE_UP_AFTER) stopped = err.message;
     }
   }
   await session?.close();
-  return { readings, error };
+  return { readings, error, robot };
 }
 
 /**
  * `open(market)` gives a private window: { search(keyword, page) → { items: [{asin, ad}], next }, close() }.
  * Returns a report, also kept in sync_runs (kind "ranking") for the page and the Inbox.
  */
-export async function runRankChecks({ db, open, markets = MARKET_ORDER, pages = PAGES, pauseMs = PAUSE_MS, link = null, log = () => {}, now = () => new Date() }) {
-  const pause = () => new Promise((r) => setTimeout(r, pauseMs));
+export async function runRankChecks({
+  db,
+  open,
+  markets = MARKET_ORDER,
+  pages = PAGES,
+  pauseMs = PAUSE_MS,
+  retryAfterMs = RETRY_AFTER_MS,
+  wait = (ms) => new Promise((r) => setTimeout(r, ms)),
+  link = null,
+  log = () => {},
+  now = () => new Date(),
+}) {
+  const pause = () => wait(pauseMs);
   const keywords = listKeywords(db).filter((k) => k.active && k.asin);
   const report = { markets: {}, changes: 0, errors: [] };
   const changes = [];
 
+  // First pass: every marketplace once.
+  const passes = [];
   for (const market of markets) {
     const mine = keywords.filter((k) => k.marketplace === market);
     if (!mine.length) continue;
     const searches = new Map();
     for (const k of mine) searches.set(k.keyword, (searches.get(k.keyword) || new Set()).add(k.asin));
-    const { readings, error } = await readMarket({ open, market, searches, pages, pause, log });
+    passes.push({ market, mine, ...(await readMarket({ open, market, searches, pages, pause, log })) });
+  }
+
+  // Searches that failed are tried once more, later. A robot check is left for tomorrow.
+  const failedIn = (readings) => new Map([...readings].filter(([, byAsin]) => [...byAsin.values()].some((r) => r.outcome === 'failed')).map(([keyword, byAsin]) => [keyword, new Set(byAsin.keys())]));
+  const again = passes.filter((p) => !p.robot && failedIn(p.readings).size);
+  if (again.length && retryAfterMs > 0) {
+    log(`${again.map((p) => p.market).join(', ')}: trying again in ${Math.round(retryAfterMs / 60_000)} minutes`);
+    await wait(retryAfterMs);
+    for (const p of again) {
+      const second = await readMarket({ open, market: p.market, searches: failedIn(p.readings), pages, pause, log });
+      for (const [keyword, byAsin] of second.readings) {
+        for (const [asin, r] of byAsin) if (p.readings.get(keyword).get(asin).outcome === 'failed') p.readings.get(keyword).set(asin, r);
+      }
+      p.error = failedIn(p.readings).size ? second.error || p.error : null;
+    }
+  }
+
+  for (const { market, mine, readings, error } of passes) {
 
     // Anything that moved a lot is read again before it's believed.
     const toldOf = new Map(mine.map((k) => [k.id, getCheck(db, k.told)]));
@@ -122,8 +161,8 @@ export async function runRankChecks({ db, open, markets = MARKET_ORDER, pages = 
         if (!db.prepare('SELECT 1 FROM rank_keywords WHERE id = ?').get(k.id)) continue;
         const id = Number(
           db
-            .prepare('INSERT INTO rank_checks (keyword_id, at, asin, outcome, page, position, rank, searched, note, changed_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            .run(k.id, at, k.asin, r.outcome, r.page ?? null, r.position ?? null, r.rank ?? null, r.searched ?? null, r.note ?? null, changed ? told.id : null).lastInsertRowid
+            .prepare('INSERT INTO rank_checks (keyword_id, at, asin, outcome, page, position, rank, searched, note, shot, changed_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(k.id, at, k.asin, r.outcome, r.page ?? null, r.position ?? null, r.rank ?? null, r.searched ?? null, r.note ?? null, r.shot ?? null, changed ? told.id : null).lastInsertRowid
         );
         if (r.outcome !== 'failed' && (changed || !told || told.asin !== k.asin)) db.prepare('UPDATE rank_keywords SET told = ? WHERE id = ?').run(id, k.id);
         if (changed) changes.push({ keyword: k, from: told, to: r });

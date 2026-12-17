@@ -7,7 +7,8 @@ Type=oneshot
 User=digimerchant
 WorkingDirectory=/opt/digimerchant
 ExecStart=/usr/bin/node scripts/rank-check.js
-TimeoutStartSec=1h
+# About 10 minutes of searches, a 25-minute wait, then failed searches once more.
+TimeoutStartSec=90min
 Environment=TZ=Europe/London
 Environment=HOME=/tmp
 Environment=PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium

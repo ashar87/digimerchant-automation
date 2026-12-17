@@ -402,6 +402,7 @@ function migrate(db) {
   add('invoice_drafts', 'replaced_by', 'INTEGER'); // a corrected version sent later set this one aside
   add('bill_drafts', 'replaced_by', 'INTEGER');
   add('invoices', 'supplier', 'TEXT'); // when an invoice on the PO is from a different supplier
+  add('rank_checks', 'shot', 'TEXT'); // a failed search: the picture of what Amazon showed, in data/rank-shots
   add('invoice_drafts', 'message_id', 'TEXT'); // the WhatsApp message it came in, so a reply to it is known as a corrected version
   add('bill_drafts', 'message_id', 'TEXT');
   // Sellerboard: the figures Ashar was last asked to change it to (date|units|cost),
