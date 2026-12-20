@@ -97,7 +97,8 @@ All times are Europe/London.
   that refused the rankings check, or a WhatsApp session that unlinked each send a message.
 - **Private by construction.** The dashboard listens on 127.0.0.1 and is reached only
   through Tailscale, with sign-in mapped to a person. Real names, supplier pricing and chat
-  logs live in gitignored files. Tests use made-up figures and role names.
+  logs live in gitignored files. Tests use made-up figures and role names. A pre-push hook
+  refuses any commit that carries a real name, number or key ([details](#keeping-private-details-out-of-the-repo)).
 
 ## Stack
 
@@ -110,12 +111,12 @@ Tailscale · Backblaze B2 · `node:test` (240+ tests).
 
 ```bash
 npm install
-cp .env.example .env                     # API keys and settings
+cp .env.example .env                             # API keys and settings
 cp config/team.example.json config/team.json     # who's who
-npm run chats                            # scan the QR, list chat IDs
+npm run chats                                    # scan the QR, list chat IDs
 cp config/chats.example.json config/chats.json   # paste in the chats to watch
-npm run replay samples/example.txt       # try extraction offline
-npm run dry                              # watch real chats, send nothing
+npm run replay samples/example.txt               # try extraction offline
+npm run dry                                      # watch real chats, send nothing
 ```
 
 The full walkthrough, including tuning before going live, is in
@@ -159,17 +160,6 @@ The full walkthrough, including tuning before going live, is in
 | `config/people.json` | No | Tailscale login → person, for dashboard sign-in |
 | `config/private-terms.txt` | No | Extra words and patterns that must never be committed: surnames, phone numbers, addresses, figures |
 
-### Keeping private details out of the repo
-
-This repo is public. `.githooks/pre-push` runs `scripts/check-private.js` on every commit being
-pushed and stops the push if a commit message, an added line or a file path carries something
-private. It checks the real names in `config/team.json` and `config/chats.json`, the chat IDs,
-everything in `config/private-terms.txt`, the value of every key and token in `.env`, and
-patterns for API keys, private keys, UK mobile numbers, IP and email addresses. Placeholders
-such as `example.com`, `1.2.3.4` and Ofcom's 07700 900xxx numbers are allowed. The report says
-which rule matched, never the value. `npm install` turns the hook on
-(`git config core.hooksPath .githooks`).
-
 The main `.env` groups:
 
 | Group | Settings |
@@ -185,6 +175,17 @@ The main `.env` groups:
 
 Secrets go onto the server with `deploy/set-secret.sh`, which prompts for the value, so a
 key never passes through a chat or the shell history.
+
+## Keeping private details out of the repo
+
+This repo is public. `.githooks/pre-push` runs `scripts/check-private.js` on every commit being
+pushed and stops the push if a commit message, an added line or a file path carries something
+private. It checks the real names in `config/team.json` and `config/chats.json`, the chat IDs,
+everything in `config/private-terms.txt`, the value of every key and token in `.env`, and
+patterns for API keys, private keys, UK mobile numbers, IP and email addresses. Placeholders
+such as `example.com`, `1.2.3.4` and Ofcom's 07700 900xxx numbers are allowed. The report says
+which rule matched, never the value. `npm install` turns the hook on
+(`git config core.hooksPath .githooks`).
 
 ## Layout
 
@@ -207,7 +208,8 @@ src/
   notify/             the outbox and the cards it holds
   dashboard/          server, routes, one file per page under views/
   backup/             encrypted snapshot and B2 upload
-scripts/              one file per npm command
+scripts/              one file per npm command; check-private.js guards every push
+.githooks/            pre-push: runs the privacy check
 deploy/               systemd units and timers, push and setup scripts
 test/                 node:test, mirroring src/
 ```
