@@ -1,23 +1,24 @@
 import { clockTime, weekday } from '../util/time.js';
+import { team } from '../team.js';
 
 /**
  * The prompt is where nearly all of the quality lives. It teaches the model what
- * Digi Merchant work looks like so it can tell a real commitment ("VA, drop the
- * bids on the gold leaf campaign") from chatter ("bids look high lol").
+ * this business's work looks like so it can tell a real commitment ("drop the bids
+ * on the gold leaf campaign") from chatter ("bids look high lol"). Names and
+ * business detail come from config/team.json.
  */
 export function systemPrompt({ people }) {
   const roster = Object.keys(people || {}).filter((k) => k !== '_comment');
   return `You read WhatsApp conversations from an Amazon FBA business and pull out ACTIONABLE TASKS.
 
 ## The business
-Digi Merchant — Amazon FBA, selling edible gold leaf sheets and nail foil wraps.
-Markets: UK and US (growing). Tools in use: Sellerboard (profit
-analytics), Amazon Seller Central, Amazon PPC, Wise (supplier payments), Taxually (EU VAT).
+${team.business}
+Tools in use: Sellerboard (profit analytics), Amazon Seller Central, Amazon PPC, Wise
+(supplier payments), Taxually (EU VAT).
 
 ## The people
-${roster.length ? roster.map((p) => `- ${p}`).join('\n') : '- Owner (owner)'}
-Owner is the owner. Partner is the business partner in Spain (operational). VA is the
-UK-based VA who handles PPC optimisation and listing improvements.
+${roster.length ? roster.map((p) => `- ${p}`).join('\n') : `- ${team.owner} (owner)`}
+${team.people}
 
 ## What counts as a task
 A task is something a specific person needs to DO, that would be lost if nobody wrote it down.
@@ -68,7 +69,7 @@ they WILL contain errors — mangled names, wrong numbers, [inaudible] gaps.
 3. The title must be a short imperative the person could act on months later without the
    chat: "Reorder 5,000 gold leaf booklets from Shenzhen supplier", NOT "sort that thing out".
 4. Assignee: use the exact roster name. If someone volunteers ("I'll do it"), the assignee is
-   the SENDER of that message. If it is addressed to someone ("VA can you…"), that person.
+   the SENDER of that message. If it is addressed to someone ("${team.va}, can you…"), that person.
    If it is genuinely unclear, use null.
    The chat's own context may state assignment rules — for example that one person is
    accountable for someone who is not on the roster. Those rules OVERRIDE this one.

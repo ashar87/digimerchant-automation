@@ -2,7 +2,7 @@
  * Voice notes that couldn't be read when they arrived are retried later: after
  * the listener reconnects (it restarts itself when WhatsApp Web's downloads are
  * stuck) and every half hour. A recovered note is transcribed and checked for
- * tasks like any other message; either way Owner is told how it went.
+ * tasks like any other message; either way the owner is told how it went.
  *
  * Gives up after 4 tries or 2 days, by when WhatsApp has usually dropped the audio.
  */

@@ -7,6 +7,7 @@ import { deliverOutbox, parseCardAnswer } from '../notify/deliver.js';
 import { applyCardReply } from '../amazon/links.js';
 import { messageHash, messageKey, widString } from './ids.js';
 import { shortDate } from '../util/time.js';
+import { team } from '../team.js';
 
 /** IDs of messages this bot sent. They come back through message_create as fromMe. */
 const sentByBot = new Set();
@@ -54,7 +55,7 @@ export function createApprovalFlow(client) {
   }
 
   /**
-   * Where cards go: from the Business number to Owner's personal one when it's
+   * Where cards go: from the Business number to the owner's personal one when it's
    * linked and connected (see business.js), else to the self-chat.
    */
   let outlet = null; // { client, to }
@@ -237,7 +238,7 @@ export function createApprovalFlow(client) {
 
     // Approved tasks go on the dashboard's task board (Notion is no longer written to).
     try {
-      const task = addWhatsAppTask(store.landingDb(), candidate, { actor: 'Owner' });
+      const task = addWhatsAppTask(store.landingDb(), candidate, { actor: team.owner });
       const link = config.dashboardUrl ? `${config.dashboardUrl.replace(/\/$/, '')}/tasks/${task.ref}` : null;
       store.decideCandidate(candidate.ref, 'approved', link);
       store.rememberFingerprint(store.fingerprintOf(candidate.chat_id, candidate.title), candidate.ref);
@@ -252,7 +253,7 @@ export function createApprovalFlow(client) {
   /** Answers a dashboard question exactly as the Inbox buttons do. */
   async function answerCard(card, verb) {
     try {
-      const out = await applyCardReply(store.landingDb(), card.id, verb, { actor: 'Owner' });
+      const out = await applyCardReply(store.landingDb(), card.id, verb, { actor: team.owner });
       log.ok(`answered #${card.id} ${verb}: ${out.message}`);
       await send(`${out.ok ? '✅' : '⚠️'} #${card.id}: ${out.message}`);
     } catch (err) {

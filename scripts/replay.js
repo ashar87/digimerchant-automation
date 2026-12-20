@@ -14,6 +14,7 @@ import path from 'node:path';
 import { loadChats, config, assertProviderEnv, assertEnv } from '../src/config.js';
 import { extractTasks } from '../src/extract/classifier.js';
 import { transcribeAudio } from '../src/providers/gemini.js';
+import { team } from '../src/team.js';
 
 const argv = process.argv.slice(2);
 const flag = (name) => {
@@ -78,7 +79,7 @@ if (audioFile) {
 
 if (imageFile) {
   messages.push({
-    author: 'Owner',
+    author: team.owner,
     body: '',
     timestamp: now,
     attachments: [{ kind: 'image', mime: mimeFor(imageFile), data: fs.readFileSync(imageFile).toString('base64'), filename: path.basename(imageFile) }],

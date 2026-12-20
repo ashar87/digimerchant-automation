@@ -4,6 +4,7 @@ import { config } from '../config.js';
 import { log } from '../logger.js';
 import { clearStaleChromeLocks, clearWebAppCache } from './session.js';
 import { messageKey, widString } from './ids.js';
+import { team } from '../team.js';
 
 const { Client, LocalAuth } = pkg;
 
@@ -105,7 +106,7 @@ export async function describeMessage(msg) {
     chatId,
     isGroup,
     fromMe: msg.fromMe,
-    author: msg.fromMe ? 'Owner' : await senderName(msg),
+    author: msg.fromMe ? team.owner : await senderName(msg),
     body: (msg.body || '').trim(),
     timestamp: msg.timestamp,
     type: msg.type,

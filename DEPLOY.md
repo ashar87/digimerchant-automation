@@ -486,10 +486,10 @@ Either way the code, the systemd unit and the logging are identical.
 
 ---
 
-## Landing costs (not installed yet)
+## Dashboard, timers and secrets
 
-The dashboard and the daily Amazon sync run on the same server, as two more systemd
-units. Nothing here is installed by `setup.sh` yet; these are the steps for when it is.
+The dashboard and the daily jobs run on the same server as more systemd units. `setup.sh`
+installs only the listener; these are the steps for the rest.
 
 **Secrets.** Never paste a key or token into a chat. From your Mac, in the project directory:
 
@@ -513,6 +513,7 @@ sudo systemctl enable --now digimerchant-dashboard digimerchant-amazon-sync.time
 ```
 
 Each morning: Amazon sync at 06:55, search rankings at 07:15. Backups at 02:30.
+How rankings work is in [docs/rankings.md](docs/rankings.md).
 
 **Search rankings.** Keywords are set on the dashboard's Rankings page; a product needs its
 ASIN to be looked for. The check opens its own private browser window (not signed in, local
@@ -538,7 +539,7 @@ rsync -az debian@YOUR_SERVER_IP:/opt/digimerchant/data/backups/ ~/DigiMerchantBa
 ```
 
 **Reaching the dashboard.** It listens on 127.0.0.1 only. With Tailscale on the server and
-on your and Partner's devices, `sudo tailscale serve --bg 3210` gives it an HTTPS address
+on your and your partner's devices, `sudo tailscale serve --bg 3210` gives it an HTTPS address
 inside your tailnet and nowhere else. No firewall port is opened.
 
 `push.sh` never copies `private/` (supplier pricing used for tests) to the server.
@@ -549,7 +550,8 @@ Worth being clear-eyed, because it's more sensitive than most side projects:
 
 - **A live WhatsApp session token.** Anyone with root can read your messages as you.
   Use SSH keys only, disable password login, and don't share access.
-- **Your Gemini and Notion API keys**, in `/opt/digimerchant/.env` (chmod 600).
+- **API keys** (Gemini, Amazon SP-API, Wise, Trello, QuickBooks, B2) in
+  `/opt/digimerchant/.env` (chmod 600).
 - **Cached voice-note transcripts and message IDs** in `data/`.
 
 No inbound ports are needed — it only makes outbound connections. Keep the firewall
@@ -560,11 +562,12 @@ ufw allow OpenSSH && ufw --force enable
 ```
 
 If the box is ever compromised, unlink it from **WhatsApp → Linked devices** first,
-then rotate the Gemini and Notion keys.
+then rotate the keys in `.env`.
 
 ## When it breaks after a WhatsApp update
 
-See the drift table in [README.md](README.md#a-note-on-whatsapp-webjs-drift). Start with:
+See [docs/whatsapp.md](docs/whatsapp.md#whatsapp-webjs-workarounds) and
+[docs/troubleshooting.md](docs/troubleshooting.md). Start with:
 
 ```bash
 sudo -u digimerchant node /opt/digimerchant/scripts/diagnose-media.js

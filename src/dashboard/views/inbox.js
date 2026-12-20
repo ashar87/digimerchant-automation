@@ -16,6 +16,7 @@ import { readHealth, healthItems } from '../../health.js';
 import { lastBackup, backupItems } from '../../backup/run.js';
 import { rankingItems } from '../../ranking/run.js';
 import { config } from '../../config.js';
+import { team } from '../../team.js';
 
 /**
  * Everything that needs a person, most urgent first. Things that only need
@@ -80,7 +81,7 @@ export function inboxItems(ctx) {
     });
   }
   if (!getSetting(ctx.db, 'cutover_date')) {
-    items.push({ tone: 'info', title: 'No cutover date yet. Agree one with Partner; from then on new orders go in here, not the sheet.', href: '/settings', count: false });
+    items.push({ tone: 'info', title: `No cutover date yet. Agree one with ${team.partner}; from then on new orders go in here, not the sheet.`, href: '/settings', count: false });
   }
   return items;
 }

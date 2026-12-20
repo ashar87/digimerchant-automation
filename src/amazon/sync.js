@@ -28,7 +28,7 @@ const SHORTFALL_SHARE = D('0.01');
 /**
  * `discover`: also pick up shipments that aren't in the dashboard yet (anything
  * Amazon updated since the last run), linked to their PO by the PO in their
- * name. On since 24 Oct 2026 (Owner's call); ignored shipments stay out.
+ * name. On since 24 Oct 2026 (the owner's call); ignored shipments stay out.
  * `sinceDays` widens that window for a one-off catch-up run.
  * `only`: just look up these FBA IDs (e.g. from a courier bill) and add or
  * update them; nothing else is checked, and it doesn't count as the daily run.

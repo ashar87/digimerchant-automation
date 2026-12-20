@@ -130,7 +130,7 @@ client.on('message_create', async (msg) => {
 
 /**
  * Something was said that we could not read. Silence here would defeat the point
- * of the system, so tell Owner — but throttled, because a phone that is offline
+ * of the system, so tell the owner — but throttled, because a phone that is offline
  * will fail every voice note in a row and he does not need twenty messages.
  */
 const gapWindowMs = 15 * 60 * 1000;

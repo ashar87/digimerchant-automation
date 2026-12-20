@@ -4,8 +4,8 @@
  * its lines, the payments that paid it, its documents, the bill draft it came
  * from, its change history, and Inbox checks dismissed by message.
  *
- *   node scripts/rename-bills.js AGENT- BILL- --dry-run   # what would change
- *   node scripts/rename-bills.js AGENT- BILL-             # do it (one transaction)
+ *   node scripts/rename-bills.js OLD- BILL- --dry-run   # what would change
+ *   node scripts/rename-bills.js OLD- BILL-             # do it (one transaction)
  *
  * Landing costs are computed before and after; if they differ, nothing is saved.
  */

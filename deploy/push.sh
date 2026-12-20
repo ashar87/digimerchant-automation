@@ -24,6 +24,7 @@ command -v rsync >/dev/null || { echo "rsync not found locally"; exit 1; }
 SSH_T=$([ -t 0 ] && echo "-t" || echo "-T")
 [ -f .env ] || { echo "No .env here — run this from the project directory."; exit 1; }
 [ -f config/chats.json ] || { echo "No config/chats.json — run 'npm run chats' first."; exit 1; }
+[ -f config/team.json ] || { echo "No config/team.json — copy config/team.example.json and put in the real names."; exit 1; }
 
 # Root logs in as root; everyone else needs sudo for /opt and systemd.
 SUDO='$(if [ "$(id -u)" -eq 0 ]; then echo ""; else echo "sudo"; fi)'
@@ -39,7 +40,7 @@ ssh $SSH_T "$TARGET" "SUDO=\$(if [ \$(id -u) -eq 0 ]; then echo ''; else echo su
 ssh $SSH_T "$TARGET" "SUDO=\$(if [ \$(id -u) -eq 0 ]; then echo ''; else echo sudo; fi); \
   \$SUDO mkdir -p /opt/digimerchant && \$SUDO chown -R \$(id -un):\$(id -gn) /opt/digimerchant"
 
-echo "==> Copying code, .env and config/chats.json"
+echo "==> Copying code, .env, config/chats.json and config/team.json"
 rsync -az --delete \
   --exclude node_modules --exclude data --exclude '.git' \
   --exclude '*.log' --exclude '.wwebjs_*' --exclude private --exclude .claude --exclude .env \

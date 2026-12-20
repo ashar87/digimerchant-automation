@@ -1,5 +1,5 @@
 /**
- * The landing-cost dashboard: a private website for Owner and Partner.
+ * The landing-cost dashboard: a private website for the owner and the partner.
  *
  *   npm run dashboard        → http://127.0.0.1:3210
  *
@@ -28,8 +28,9 @@ import { inboxItems } from './views/inbox.js';
 import { routes } from './routes.js';
 import { HttpError } from './errors.js';
 import { parseMultipart } from './multipart.js';
+import { team } from '../team.js';
 
-export const ACTORS = (process.env.DASHBOARD_USERS || 'Owner,Partner').split(',').map((s) => s.trim()).filter(Boolean);
+export const ACTORS = (process.env.DASHBOARD_USERS || `${team.owner},${team.partner}`).split(',').map((s) => s.trim()).filter(Boolean);
 
 export { HttpError } from './errors.js';
 
@@ -65,9 +66,9 @@ function identify(req, people) {
     return ACTORS.includes(who) ? who : null;
   }
   const login = String(req.headers['tailscale-user-login'] || '').trim().toLowerCase();
-  if (!login) throw new HttpError(403, 'Open the dashboard through its Tailscale link, signed in to Tailscale as Owner or Partner.');
+  if (!login) throw new HttpError(403, `Open the dashboard through its Tailscale link, signed in to Tailscale as ${ACTORS.join(' or ')}.`);
   const name = people[login];
-  if (!name || !ACTORS.includes(name)) throw new HttpError(403, `${login} isn't allowed to use the dashboard. Ask Owner to add you.`);
+  if (!name || !ACTORS.includes(name)) throw new HttpError(403, `${login} isn't allowed to use the dashboard. Ask ${team.owner} to add you.`);
   return name;
 }
 
@@ -264,7 +265,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   createDashboard({ db, spapi, invoiceReader, billReader, wise, qbo, people }).listen(port, '127.0.0.1', () => {
     console.log(`Landing-cost dashboard: http://127.0.0.1:${port}  (database ${config.landingDbPath}${people ? `; Tailscale sign-in for ${Object.values(people).join(', ')}` : ''})`);
   });
-  // The task board copied to Partner's Trello board, every minute.
+  // The task board copied to the partner's Trello board, every minute.
   if (trelloConfigured(config.trello)) {
     const trello = createTrello(config.trello);
     const run = () => runTrelloSync(db, trello);

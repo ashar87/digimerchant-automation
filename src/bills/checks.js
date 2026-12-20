@@ -1,14 +1,14 @@
 /**
  * Arithmetic checks on a read courier bill, by plain calculation rather than
  * by trusting whatever read it: the lines against the bill's total, the USD
- * against the RMB at the bill's own rate, and Agent's 1% service fee.
+ * against the RMB at the bill's own rate, and the agent's 1% service fee.
  */
 import { D, ZERO, sum, fmtRmb, fmtMoney } from '../landing/money.js';
 
 const n = (v) => (v === null || v === undefined || v === '' ? null : D(v));
 
 /**
- * Agent sometimes prints the RMB total before adding her 1% fee, while her USD
+ * The agent sometimes prints the RMB total before adding their 1% fee, while their USD
  * is worked out on the total with it. When the lines minus the fee come to the
  * printed total, and the USD (if printed) agrees with the full lines at her
  * rate, the full total is the one the bill is for. Returns it, or null.
@@ -53,7 +53,7 @@ export function checkBill(reading) {
     else warn(`${fmtRmb(total)} RMB at ${rate} is $${fmtMoney(expected)}, but the bill asks $${fmtMoney(usd)} ($${fmtMoney(usd.minus(expected).abs())} ${usd.gt(expected) ? 'over' : 'under'}). Raise it with ${reading.agent || 'the agent'}.`);
   }
 
-  // Agent charges 1% of the shipping she arranged (domestic legs included).
+  // The agent charges 1% of the shipping they arranged (domestic legs included).
   const shipping = sum(lines.filter((l) => ['shipping', 'domestic', 'onward'].includes(l.kind)).map((l) => n(l.rmb) ?? ZERO));
   for (const fee of lines.filter((l) => l.kind === 'fee' && n(l.rmb) !== null)) {
     if (!shipping.gt(0)) continue;

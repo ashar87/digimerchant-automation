@@ -1,6 +1,6 @@
 # /etc/systemd/system/digimerchant-dashboard.service
 # The landing-cost dashboard. Listens on 127.0.0.1 only; `tailscale serve` makes it
-# reachable from your and Partner's devices without a public address (see DEPLOY.md).
+# reachable from your and your partner's devices without a public address (see DEPLOY.md).
 [Unit]
 Description=Digi Merchant landing-cost dashboard
 After=network-online.target

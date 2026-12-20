@@ -10,6 +10,7 @@ import { versionField, assertFresh } from '../versions.js';
 import { backField, savedTo } from '../back.js';
 import { addAttachment } from '../../files/attachments.js';
 import { fmtMoney } from '../../landing/money.js';
+import { team } from '../../team.js';
 
 const METHOD = { excel: 'Read exactly from the Excel file.', model: 'Read by Gemini. Anything it couldn’t read is left blank, never guessed.', none: 'Not read automatically.', failed: 'Reading failed.' };
 
@@ -17,7 +18,7 @@ export function invoicesPage(ctx) {
   const drafts = pendingDrafts(ctx.db);
   const body = html`
 <h1>Invoices</h1>
-<p class="sub">Invoices Partner posts in the supplier group on WhatsApp arrive here by themselves; anything else, upload. Excel is read exactly; PDFs and photos are read by Gemini. Either way you check it before it’s saved, and a corrected version sent later takes the earlier one’s place.</p>
+<p class="sub">Invoices ${team.partner} posts in the supplier group on WhatsApp arrive here by themselves; anything else, upload. Excel is read exactly; PDFs and photos are read by Gemini. Either way you check it before it’s saved, and a corrected version sent later takes the earlier one’s place.</p>
 <form class="card" method="post" action="/invoices/upload" enctype="multipart/form-data">
 <div class="grid">
   <div><label>Invoice file (Excel, PDF or photo)</label><input type="file" name="file" required accept=".xlsx,.pdf,.jpg,.jpeg,.png,.webp,.heic"></div>

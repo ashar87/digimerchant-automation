@@ -5,6 +5,7 @@ data/
 .wwebjs_cache/
 config/chats.json
 config/people.json
+config/team.json
 
 # Dry-run and runtime logs contain real chat content
 *.log

@@ -10,11 +10,12 @@ import { HttpError } from '../errors.js';
 import { MARKETPLACES, productOptions, findOrder, productName, enc, supplierOptions } from './common.js';
 import { versionField, assertFresh } from '../versions.js';
 import { backField, savedTo } from '../back.js';
+import { team } from '../../team.js';
 
 const LINE_KINDS = [
   { value: 'goods', label: 'Goods' },
   { value: 'labour', label: 'Labour' },
-  { value: 'fee', label: 'Fee (e.g. Agent 1%)' },
+  { value: 'fee', label: `Fee (e.g. ${team.agent}’s 1%)` },
   { value: 'adjustment', label: 'Adjustment (rate diff, re-price)' },
   { value: 'expense', label: 'Expense (not landing cost)' },
 ];
@@ -68,7 +69,7 @@ const PAGE_SIZE = 20;
 export const PO_RULES = [
   ['One PO is one purchase', 'Everything ordered together and paid together: a deposit and a balance. Create the PO before paying the deposit, and never reuse a PO number. The next one is suggested.'],
   ['One marketplace per PO', 'UK, DE or US. UK and DE are costed in GBP, the US in USD. Ordering for two marketplaces at once means two POs; they can still be paid in one transfer.'],
-  ['A PO can hold several supplier invoices', 'From one supplier or several (e.g. Example and Sample through Agent). When you add an invoice, say whether it replaces one already on the PO (the balance or final invoice after the deposit one, or a corrected version) or is another invoice for other goods. A replaced invoice stays on the PO, marked replaced, with its file; only the newest version counts, so the same goods are never counted twice.'],
+  ['A PO can hold several supplier invoices', 'From one supplier or several (e.g. two factories through the sourcing agent). When you add an invoice, say whether it replaces one already on the PO (the balance or final invoice after the deposit one, or a corrected version) or is another invoice for other goods. A replaced invoice stays on the PO, marked replaced, with its file; only the newest version counts, so the same goods are never counted twice.'],
   ['The latest version of each invoice counts', 'The final if there is one, otherwise the proforma. Replaced versions are kept for the record but don’t count. Each invoice’s fees, labour and rate differences stay with that invoice’s products.'],
   ['Deposit and balance go to the same PO', 'Wise reference “PO-041 30%” for the deposit and “PO-041 balance” for the rest, covering every invoice on the PO. The supplier doesn’t need to print the PO; it’s linked when you upload the invoice.'],
   ['One transfer can pay several POs', 'And courier bills, packing bags or samples. Record one row per PO (or bill), each with the amount its invoice asks for, all in USD or all in RMB. The transfer is split by those amounts. Suppliers are paid in USD or RMB; you can fund it from USD, GBP or EUR.'],
@@ -76,7 +77,7 @@ export const PO_RULES = [
   ['When a PO is fully paid', 'When its payments add up to the RMB of all its current invoices, or a payment is marked balance or full. Until then the cost is projected from the deposit.'],
   ['Put the PO in the shipment name', '“PO-041 UK” in Send to Amazon links the shipment by itself. A shipment carrying two POs: “PO-041 PO-043 UK”. If the same product comes from both, split the units on the shipment’s page.'],
   ['Units a cost is divided by', 'Units ordered until every unit has shipped and every shipment has closed, then units Amazon received. Units that will never ship are written off on the order, and their cost moves to the units that arrived.'],
-  ['Courier bills attach by FBA ID, not PO', 'Each line of Agent’s bill names its shipment. Until the bill arrives, delivery is estimated from the last shipment of the same product. Goods sent to a 3PL or your home first are held on the bill until they go to Amazon; the steps are on the Courier bills page.'],
+  ['Courier bills attach by FBA ID, not PO', `Each line of ${team.agent}’s bill names its shipment. Until the bill arrives, delivery is estimated from the last shipment of the same product. Goods sent to a 3PL or your home first are held on the bill until they go to Amazon; the steps are on the Courier bills page.`],
   ['Sellerboard', 'A batch goes to Sellerboard the day Amazon starts receiving it, dated that day, once its PO has been checked.'],
 ];
 

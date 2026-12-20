@@ -7,7 +7,7 @@ import { widString } from './ids.js';
 
 /**
  * The Business WhatsApp number as the bot's voice. Cards and replies go from it
- * to Owner's personal number, so they arrive as ordinary messages: unread, with
+ * to the owner's personal number, so they arrive as ordinary messages: unread, with
  * a notification. (In the self-chat WhatsApp counts them as his own, so already read.)
  *
  * Its own linked-device session, apart from the personal one, which still reads
@@ -32,7 +32,7 @@ export function createBusinessLink({ approval, onLost }) {
   let client = null;
   let ready = false;
   let starting = null; // the start in progress or done, so a second one is never begun
-  const ids = new Set(); // the Business number's own chat ids (…@c.us and …@lid), as Owner's side sees them
+  const ids = new Set(); // the Business number's own chat ids (…@c.us and …@lid), as the owner's side sees them
 
   /**
    * Starts it if linked; resolves once it's ready or has given up (never rejects).
@@ -101,7 +101,7 @@ export function createBusinessLink({ approval, onLost }) {
         done(true);
       });
 
-      // Only the chat with Owner matters; customers writing to the Business number are left alone.
+      // Only the chat with the owner matters; customers writing to the Business number are left alone.
       client.on('message_create', async (msg) => {
         try {
           const m = await describeMessage(msg);
@@ -124,7 +124,7 @@ export function createBusinessLink({ approval, onLost }) {
   return {
     start,
     isReady: () => ready,
-    /** True for Owner's chat with the Business number, seen from his personal side. */
+    /** True for the owner's chat with the Business number, seen from their personal side. */
     isBusinessChat: (chatId) => ids.has(chatId),
     destroy: async () => {
       approval.setOutlet(null);

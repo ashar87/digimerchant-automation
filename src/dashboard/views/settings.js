@@ -6,6 +6,7 @@ import { lastBackup } from '../../backup/run.js';
 import { config } from '../../config.js';
 import { supplierList } from './common.js';
 import { backField, savedTo } from '../back.js';
+import { team } from '../../team.js';
 
 const SELF = { self: '/settings' };
 
@@ -19,7 +20,7 @@ export function settingsPage(ctx) {
 <h1>Settings</h1>
 <form class="card" method="post" action="/settings">${backField(ctx, SELF)}
 <div class="grid"><div><label>Cutover date</label><input type="date" name="cutover_date" value="${cutover || ''}"></div></div>
-<p class="muted small">From this date new orders go into the system, no new tabs are created, and the sheet becomes read-only history. Agree it with Partner.</p>
+<p class="muted small">From this date new orders go into the system, no new tabs are created, and the sheet becomes read-only history. Agree it with ${team.partner}.</p>
 <label for="ignored">Amazon shipments to ignore (FBA IDs, comma-separated)</label><input id="ignored" name="amazon_ignored_shipments" value="${ignored || ''}" style="width:100%">
 <p class="muted small">Shipments of stock that isn't new, such as units Amazon returned to you that you sent back in. Their cost was counted when they first shipped, so the Amazon check skips these shipments.</p>
 <button>Save</button></form>

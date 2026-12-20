@@ -16,7 +16,7 @@ const EXCEL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
 const MODEL = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic']);
 const MAX_BYTES = 15 * 1024 * 1024;
 
-/** "WhatsApp Image 2026-10-02 at 15.17.29.jpeg" → 2026-10-02: the day Agent sent it. */
+/** "WhatsApp Image 2026-10-02 at 15.17.29.jpeg" → 2026-10-02: the day the agent sent it. */
 const dateInName = (filename = '') => /(20\d{2}-\d{2}-\d{2})/.exec(filename)?.[1] || null;
 
 /** The shipments on file, as the reader wants them: marketplace, created date, and whether a bill already covers each. */

@@ -5,7 +5,7 @@
  *   add     Amazon has started receiving a shipment: add the batch.
  *   update  Sellerboard has other figures than the dashboard now has (a payment,
  *           a courier bill, a rate, Amazon's count): change the batch.
- *   done    Sellerboard has what the dashboard has, or Owner chose to leave it.
+ *   done    Sellerboard has what the dashboard has, or the owner chose to leave it.
  *
  * An add sends one WhatsApp card per batch. Changes are asked about as soon as
  * they happen, all the batches one save moved on one card, together with cost
@@ -31,7 +31,7 @@ const n = (v) => fmtRmb(D(v));
 const target = (r) => ({ date: r.startDate, units: Number(r.quantity), cost: r.cost });
 const entered = (row) => ({ date: row.entered_date, units: row.entered_units, cost: row.entered_cost });
 const same = (a, b) => !!a && !!b && a.date === b.date && a.units === b.units && a.cost === b.cost;
-/** The figures as one key, to remember which ones Owner was asked about. */
+/** The figures as one key, to remember which ones the owner was asked about. */
 export const figuresKey = (t) => `${t.date}|${t.units}|${t.cost}`;
 const statusName = (s) => (s ? s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, ' ') : 'no status');
 
@@ -84,7 +84,7 @@ export function sellerboardTask(db, shipment, product) {
   return parse(db.prepare('SELECT * FROM sellerboard_batches WHERE shipment = ? AND product = ?').get(shipment, product));
 }
 
-/** Sellerboard has other figures and Owner chose to leave them (N, or Leave as is). */
+/** Sellerboard has other figures and the owner chose to leave them (N, or Leave as is). */
 export const keptAsIs = (t) => t.state === 'done' && t.entered && !same(t.entered, t.target) && t.asked_key === figuresKey(t.target);
 
 function closeCard(db, cardId, reply, actor) {

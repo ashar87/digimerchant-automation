@@ -1,6 +1,7 @@
 import { Client } from '@notionhq/client';
 import { config } from '../config.js';
 import { log } from '../logger.js';
+import { team } from '../team.js';
 
 let client;
 const notion = () => (client ??= new Client({ auth: config.notionApiKey }));
@@ -21,9 +22,9 @@ export const SCHEMA = {
   Assignee: {
     select: {
       options: [
-        { name: 'Owner', color: 'blue' },
-        { name: 'Partner', color: 'purple' },
-        { name: 'VA', color: 'pink' },
+        { name: team.owner, color: 'blue' },
+        { name: team.partner, color: 'purple' },
+        { name: team.va, color: 'pink' },
         { name: 'Unassigned', color: 'gray' },
       ],
     },
@@ -50,7 +51,7 @@ export async function createDatabase(parentPageId) {
     parent: { type: 'page_id', page_id: parentPageId },
     icon: { type: 'emoji', emoji: '✅' },
     title: [{ type: 'text', text: { content: 'Digi Merchant Tasks' } }],
-    description: [{ type: 'text', text: { content: 'Tasks captured automatically from WhatsApp and confirmed by Owner.' } }],
+    description: [{ type: 'text', text: { content: `Tasks captured automatically from WhatsApp and confirmed by ${team.owner}.` } }],
     properties: SCHEMA,
   });
   return res;

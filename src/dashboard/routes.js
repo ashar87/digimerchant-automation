@@ -6,7 +6,6 @@ import { costsPage, batchPage } from './views/costs.js';
 import { productsPage, productPage, saveProduct, deleteProduct } from './views/products.js';
 import { billsPage, billPage, saveBill, deleteBill, uploadBill, billDraftPage, billDraftFile, saveBillDraft, discardBillDraft } from './views/bills.js';
 import { sellerboardPage, sellerboardXlsx, uploadSellerboardCatalog, sellerboardDone, sellerboardKeep } from './views/sellerboard.js';
-import { agentPage } from './views/agent.js';
 import { settingsPage, saveSettings, saveSuppliers } from './views/settings.js';
 import { runAmazonSync, replyToCard, messagesPage } from './views/amazon.js';
 import { wisePage, fetchWise, ignoreTransfer, lookupRate } from './views/wise.js';
@@ -115,7 +114,6 @@ export const routes = [
   r('POST', '/cards/:seg/reply', replyToCard),
   r('GET', '/messages', messagesPage),
 
-  r('GET', '/agent', agentPage),
   r('GET', '/usage', usagePage),
   r('GET', '/settings', settingsPage),
   r('POST', '/settings', saveSettings),

@@ -1,0 +1,9 @@
+{
+  "_comment": "Copy to config/team.json (gitignored) and put in the real names. Changing a name later doesn't rename tasks or history already saved under the old one.",
+  "owner": "Owner",
+  "partner": "Partner",
+  "va": "VA",
+  "agent": "Agent",
+  "business": "An Amazon FBA business selling edible gold leaf sheets and nail foil wraps in the UK, Germany and the US.",
+  "people": "Owner runs the business. Partner is the operational business partner. VA is the virtual assistant who handles PPC optimisation and listing improvements."
+}

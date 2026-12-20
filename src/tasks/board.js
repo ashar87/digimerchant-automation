@@ -11,13 +11,14 @@
  */
 import fs from 'node:fs';
 import Database from 'better-sqlite3';
+import { team } from '../team.js';
 
 export const STATUSES = [
   { value: 'new', label: 'New' },
   { value: 'in_progress', label: 'In progress' },
   { value: 'done', label: 'Done' },
 ];
-export const PEOPLE = ['Owner', 'Partner'];
+export const PEOPLE = [team.owner, team.partner];
 export const PRIORITIES = ['high', 'medium', 'low'];
 export const DONE_DAYS = 14;
 
@@ -153,7 +154,7 @@ export function taskHistory(db, ref) {
  * as a New task on the board, keeping its ref, chat and the message it came from.
  * Approving the same ref twice updates the one task rather than adding another.
  */
-export function addWhatsAppTask(db, c, { actor = 'Owner' } = {}) {
+export function addWhatsAppTask(db, c, { actor = team.owner } = {}) {
   const existing = getTask(db, c.ref);
   return saveTask(
     db,

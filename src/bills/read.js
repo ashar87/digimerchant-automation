@@ -1,14 +1,14 @@
 /**
- * Reads a courier bill (Agent's "Shipping fee bills" sheet): from Excel exactly,
+ * Reads a courier bill (the sourcing agent's "Shipping fee bills" sheet): from Excel exactly,
  * from a photo or PDF with Gemini. Same rule as invoices: a figure that can't
  * be read comes back blank, never guessed.
  *
  * Both readers produce the same raw rows, and one function (billFromRows)
  * turns them into bill lines, so a photo and an Excel copy of the same bill
- * give the same draft. On Agent's bill a row with an FBA ID is that shipment's
+ * give the same draft. On the agent's bill a row with an FBA ID is that shipment's
  * shipping; the "domestic shipping fee" row under it has no ID and belongs to
  * it; rows for the service fee and rate difference stand alone. A shipping row
- * with no FBA ID (Agent sometimes prints her own reference there instead) stays
+ * with no FBA ID (the agent sometimes prints their own reference there instead) stays
  * a shipping line with the shipment left for the checker to pick, with likely
  * shipments suggested. Goods going to a 3PL or home are marked so by hand.
  */
@@ -21,7 +21,7 @@ Copy exactly what is printed. Rules:
 - One entry in "rows" per printed row that has an amount, in order, including domestic shipping fee rows, service fee rows and rate-difference rows. Leave the totals out of "rows".
 - "fbaId" is the FBA shipment ID printed on that row (it looks like FBA15ABC123X or FBA19ABC123X). Return null if that row has none; never copy one from another row.
 - If the FBA ID column holds something that isn't an FBA ID (such as a long number), put it in "otherId" and return null for "fbaId".
-- "description" is any other words on the row that say what the amount is for, e.g. "domestic shipping fee", "1% of Agent service fee", "Last time payment rate difference".
+- "description" is any other words on the row that say what the amount is for, e.g. "domestic shipping fee", "1% of agent service fee", "Last time payment rate difference".
 - Amounts are RMB unless the bill says otherwise.`;
 
 const num = { type: 'NUMBER', nullable: true };
@@ -230,7 +230,7 @@ export function rawFromCells(rows) {
   let product = null;
   for (const r of rows.slice(headerAt + 1)) {
     const cellAt = (key) => (col[key] === undefined ? null : r[col[key]] ?? null);
-    // Something in the FBA ID column that isn't an FBA ID (Agent's own reference) is kept aside.
+    // Something in the FBA ID column that isn't an FBA ID (the agent's own reference) is kept aside.
     const idCell = cellAt('fbaId') === null ? null : String(cellAt('fbaId')).trim();
     const fbaId = idCell && /^FBA[0-9A-Z]{8,10}$/i.test(idCell) ? idCell : null;
     const at = (key) => (key === 'fbaId' ? fbaId : cellAt(key));

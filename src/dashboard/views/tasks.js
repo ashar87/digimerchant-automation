@@ -9,6 +9,7 @@ import { today, shortDate } from '../../util/time.js';
 import { config } from '../../config.js';
 import { trelloCardFor, lastTrelloSync } from '../../trello/sync.js';
 import { STATUSES, PEOPLE, PRIORITIES, DONE_DAYS, statusLabel, listTasks, getTask, saveTask, deleteTask, nextTaskRef, taskHistory, tasksForPo } from '../../tasks/board.js';
+import { team } from '../../team.js';
 
 const FILTERS = ['assignee', 'source', 'overdue', 'q'];
 
@@ -254,13 +255,13 @@ export function deleteTaskForm(ctx) {
   return { redirect: `/tasks?ok=${enc(`${t.ref} deleted.`)}` };
 }
 
-/** A line under the board's heading once Trello is set up: where Partner sees it, and whether the copy is working. */
+/** A line under the board's heading once Trello is set up: where the partner sees it, and whether the copy is working. */
 function trelloNote(db) {
   const s = lastTrelloSync(db);
   if (!s) return '';
   const board = s.boardUrl ? html`<a href="${s.boardUrl}" target="_blank" rel="noopener">Trello</a>` : 'Trello';
   return s.ok
-    ? html`<p class="muted small">Copied to ${board} for Partner every minute (last ${when(s.at)}). His moves, comments and new cards come back here.</p>`
+    ? html`<p class="muted small">Copied to ${board} for ${team.partner} every minute (last ${when(s.at)}). His moves, comments and new cards come back here.</p>`
     : html`<p class="small"><span class="badge bad">Trello</span> The copy to ${board} has been failing since ${when(s.since || s.at)}: ${s.error}</p>`;
 }
 

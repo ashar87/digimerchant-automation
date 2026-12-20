@@ -1,6 +1,6 @@
 /**
- * Files posted in the supplier group (`files` in config/chats.json): Partner's
- * supplier invoices and the courier bills, each a screenshot of Agent's sheet.
+ * Files posted in the supplier group (`files` in config/chats.json): the partner's
+ * supplier invoices and the courier bills, each a screenshot of the agent's sheet.
  * Each photo is one document unless Gemini sees it continues the one before;
  * each becomes a draft to check on the dashboard, exactly as an upload would,
  * and everything one person sent together is summed up in one card.
@@ -229,7 +229,7 @@ function describe(o, i, link) {
   return [`${i}. Courier bill: ${what}`, o.note, problemsLine(r.checks), `Check and save: ${linkTo(link, `/bills/drafts/${o.draft.id}`)}`];
 }
 
-/** Whether the documents add up to what Partner asked to be sent. */
+/** Whether the documents add up to what the partner asked to be sent. */
 function askedLine(docs, asked, author) {
   if (!asked || asked.currency !== 'USD' || !docs.length) return null;
   const missing = docs.findIndex((o) => !o.usd);

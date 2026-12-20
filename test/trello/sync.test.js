@@ -97,7 +97,7 @@ test('sets up the lists and labels, then copies the board across', async () => {
 
   const counts = await syncTrello(db, client, { link: 'https://dash.example' });
   assert.deepEqual(b.lists.map((l) => l.name), ['New', 'In progress', 'Done']);
-  assert.deepEqual(b.labels.map((l) => l.name).sort(), ['Owner', 'Partner', 'High priority', 'Low priority', 'Medium priority']);
+  assert.deepEqual(b.labels.map((l) => l.name).sort(), ['High priority', 'Low priority', 'Medium priority', 'Owner', 'Partner']);
   assert.equal(counts.created, 3);
 
   const a1 = cardOf(b, 'A1');

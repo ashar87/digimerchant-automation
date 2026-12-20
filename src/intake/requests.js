@@ -1,16 +1,17 @@
 /**
  * What's said around the files in the supplier group:
  *
- * - After each batch Partner writes the total to send ("1250$ send krny supplier
+ * - After each batch the partner writes the total to send ("1250$ send krny supplier
  *   ko", sometimes "12000 RMB …"). It's kept as a payment request, and the Wise
  *   messages that follow are set against it, oldest request first: one
  *   request can be paid in two transfers, and a transfer can't silently be $9
  *   more or less than was asked.
  * - Which message each reply answers. A corrected invoice is sent as a reply,
- *   to the first version or to Owner's feedback on it, so following the
+ *   to the first version or to the owner's feedback on it, so following the
  *   replies back finds the version it corrects.
  */
 import { D, ZERO, fmtMoney, fmtRmb } from '../landing/money.js';
+import { team } from '../team.js';
 
 const ASK = /^\s*\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s*(\$|usd\b|rmb\b|cny\b|yuan\b)/i;
 const WINDOW_DAYS = 14;
@@ -55,7 +56,7 @@ export function applyPayment(db, { chat, currency, amount, timestamp }) {
     paid.push({ ...r, still, closed });
   }
   const last = paid.at(-1);
-  const asked = (r) => `${fmtAmount(currency, r.amount)} ${r.author || 'Partner'} asked for on ${day(r.at)}`;
+  const asked = (r) => `${fmtAmount(currency, r.amount)} ${r.author || team.partner} asked for on ${day(r.at)}`;
   if (left.gt(slack)) return `⚠️ ${fmtAmount(currency, left)} more than the ${asked(last)}.`;
   if (!last.closed) return `Part of the ${asked(last)}: ${fmtAmount(currency, last.still)} still to send.`;
   if (last.still.gt(0)) return `⚠️ ${fmtAmount(currency, last.still)} less than the ${asked(last)}.`;

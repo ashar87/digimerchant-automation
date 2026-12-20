@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "WhatsApp -> Claude task extraction -> approval -> Notion task board, for Digi Merchant FBA ops.",
+  "description": "Back office for an Amazon FBA business: WhatsApp task capture, landing costs, Amazon sync and search rankings.",
   "engines": {
     "node": ">=20"
   },
@@ -19,7 +19,7 @@
     "reset:queue": "node scripts/reset-queue.js",
     "diagnose:media": "node scripts/diagnose-media.js",
     "report": "node scripts/report.js",
-    "test": "node --test 'test/**/*.test.js'",
+    "test": "TEAM_FILE=config/team.example.json node --test 'test/**/*.test.js'",
     "landing:check": "node scripts/landing-check.js",
     "dashboard": "node src/dashboard/server.js",
     "landing:import": "node scripts/landing-import.js",

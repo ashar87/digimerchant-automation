@@ -14,6 +14,7 @@ import { computeLandingCosts } from '../src/landing/engine.js';
 import { ACCOUNTS, buildFeed, toXlsx } from '../src/sellerboard/feed.js';
 import { loadCatalog } from '../src/sellerboard/catalog.js';
 import { recordEntered, refreshSellerboardTasks } from '../src/sellerboard/tasks.js';
+import { team } from '../src/team.js';
 
 const args = process.argv.slice(2);
 const xlsxAt = args.indexOf('--xlsx');
@@ -26,7 +27,7 @@ if (enteredAt >= 0) {
     console.log('--entered needs the shipment, the product (or SKU) and the cost typed in: --entered FBA… SKU 3.57 [units] [dd/mm/yyyy]');
     process.exit(1);
   }
-  const t = recordEntered(db, { shipment, product, cost, units: units ? Number(units) : null, date: date || null, actor: 'Owner' });
+  const t = recordEntered(db, { shipment, product, cost, units: units ? Number(units) : null, date: date || null, actor: team.owner });
   console.log(`${t.sku} ${t.marketplace} ${t.shipment}: in Sellerboard at ${t.entered.cost} for ${t.entered.units} units from ${t.entered.date}; the dashboard has ${t.target.cost}.`);
   const queued = refreshSellerboardTasks(db);
   console.log(`List refreshed: ${queued} card(s) queued.`);

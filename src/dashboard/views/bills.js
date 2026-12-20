@@ -16,6 +16,7 @@ import { enc } from './common.js';
 import { history } from './orders.js';
 import { versionField, assertFresh } from '../versions.js';
 import { backField, savedTo } from '../back.js';
+import { team } from '../../team.js';
 
 const KINDS = [
   { value: 'shipping', label: 'Shipping' },
@@ -27,7 +28,7 @@ const KINDS = [
 ];
 /** Goods that go to a 3PL or your own warehouse before Amazon, shown on the Courier bills page. Each step is what the system does or needs. */
 export const ONWARD_STEPS = [
-  ['How to spot it', 'Shipping on Agent’s bill for goods going to a 3PL or your home, which reach Amazon later in a shipment you create then. That row has no FBA ID, and neither does its domestic shipping fee row.'],
+  ['How to spot it', `Shipping on ${team.agent}’s bill for goods going to a 3PL or your home, which reach Amazon later in a shipment you create then. That row has no FBA ID, and neither does its domestic shipping fee row.`],
   ['Read the bill as usual', 'Upload it here. A row with no FBA ID comes in as Shipping with the FBA shipment left blank, flagged on the check page with likely shipments, because usually the ID is just missing from the bill. For goods going to a 3PL or home, change those lines to “To a 3PL / home (FBA shipment later)”.'],
   ['Say where the goods went', 'Put the place in the line’s description, e.g. “UK 3PL” or “Home, Leeds”, so you can find it later. Typing a bill in by hand: choose the same kind, leave FBA shipment blank, and fill in the description.'],
   ['Save it and pay it as normal', 'Record the payment against the whole bill, as for any courier bill. The held line’s share of the payment waits on the bill; it isn’t lost and isn’t added to the other shipments.'],
@@ -96,7 +97,7 @@ ${allocations.map((a) => html`<tr><td><a href="/shipments/${enc(a.shipment.id)}"
   : ''}
 <h2>${bill ? 'Edit' : 'Lines'}</h2>
 ${billForm(ctx, bill, { action: `/bills${bill ? `/${enc(bill.id)}` : ''}`, submit: bill ? 'Save bill' : 'Add bill', version: bill ? html`${versionField(bill)}${backField(ctx, { self: `/bills/${enc(bill.id)}` })}` : '' })}
-${bill ? documentsSection(ctx, 'courier_bill', bill.id, { title: 'The bill', back: `/bills/${enc(bill.id)}`, hint: 'e.g. Agent’s bill' }) : ''}
+${bill ? documentsSection(ctx, 'courier_bill', bill.id, { title: 'The bill', back: `/bills/${enc(bill.id)}`, hint: `e.g. ${team.agent}’s bill` }) : ''}
 ${bill ? html`<form method="post" action="/bills/${enc(bill.id)}/delete" data-confirm="Delete courier bill ${bill.id}? Its shipments go back to estimated delivery costs.">${versionField(bill)}<button class="danger">Delete bill</button></form>${history(ctx, 'courier_bill', bill.id)}` : ''}`;
   return { title: bill ? bill.id : 'New courier bill', body };
 }
@@ -169,7 +170,7 @@ function loadBillDraft(ctx) {
 export function billDraftPage(ctx) {
   const draft = loadBillDraft(ctx);
   const r = draft.reading;
-  const bill = { agent: r.agent || 'Agent', date: r.date, statedTotalRmb: r.statedTotalRmb, rmbPerUsd: r.rmbPerUsd, lines: r.lines || [] };
+  const bill = { agent: r.agent || team.agent, date: r.date, statedTotalRmb: r.statedTotalRmb, rmbPerUsd: r.rmbPerUsd, lines: r.lines || [] };
   const body = html`
 <p class="muted small"><a href="/bills">Courier bills</a></p>
 <h1>Check before saving</h1>
@@ -241,7 +242,7 @@ function billForm(ctx, bill, { action, submit, version = '' }) {
   return html`<form class="card" method="post" action="${action}">
 ${version}
 <div class="grid">
-  <div><label>Agent (required)</label><input name="agent" value="${bill?.agent || 'Agent'}" required></div>
+  <div><label>Agent (required)</label><input name="agent" value="${bill?.agent || team.agent}" required></div>
   <div><label>Date (required)</label><input type="date" name="date" value="${bill?.date || ''}" required></div>
   <div><label>Total on the bill, RMB (required)</label><input name="statedTotalRmb" inputmode="decimal" value="${bill?.statedTotalRmb || ''}" required></div>
   <div><label>Rate on the bill, RMB per USD (required)</label><input name="rmbPerUsd" inputmode="decimal" value="${bill?.rmbPerUsd || ''}" required></div>

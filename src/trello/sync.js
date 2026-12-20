@@ -1,5 +1,5 @@
 /**
- * The task board copied to a Trello board, so Partner can see and work the tasks
+ * The task board copied to a Trello board, so the partner can see and work the tasks
  * without the dashboard. Runs every minute from the dashboard process.
  *
  * What's on Trello: every task on the board (approved from WhatsApp or added on
@@ -21,6 +21,7 @@
  */
 import { config } from '../config.js';
 import { PEOPLE, PRIORITIES, DONE_DAYS, listTasks, getTask, saveTask, nextTaskRef } from '../tasks/board.js';
+import { team } from '../team.js';
 
 export const LISTS = [
   { status: 'new', name: 'New', was: ['to do', 'todo', 'to-do'] },
@@ -28,13 +29,13 @@ export const LISTS = [
   { status: 'done', name: 'Done', was: ['done'] },
 ];
 const PRIORITY_COLOURS = { high: 'red', medium: 'yellow', low: 'green' };
-const PERSON_COLOURS = { Owner: 'blue', Partner: 'purple' };
+const PERSON_COLOURS = { [team.owner]: 'blue', [team.partner]: 'purple' };
 const LABELS = [
   ...PRIORITIES.map((p) => ({ key: p, name: `${p[0].toUpperCase()}${p.slice(1)} priority`, color: PRIORITY_COLOURS[p] || 'sky' })),
   ...PEOPLE.map((p) => ({ key: p, name: p, color: PERSON_COLOURS[p] || 'sky' })),
 ];
-// Cards made on Trello with no one we know as their creator are for Partner: the board is his.
-const DEFAULT_ASSIGNEE = 'Partner';
+// Cards made on Trello with no one we know as their creator are for the partner: the board is theirs.
+const DEFAULT_ASSIGNEE = team.partner;
 
 /* ---------- settings kept without an audit entry each minute ---------- */
 
@@ -99,7 +100,7 @@ export function desiredCard(t, setup, { card = null, pushed = null, link = confi
   const ours = new Set(Object.values(setup.labels));
   const foreign = (card?.idLabels || []).filter((id) => !ours.has(id));
   const labels = [t.priority && setup.labels[t.priority], t.assignee && setup.labels[t.assignee]].filter(Boolean);
-  // A card put in a list of Partner's own stays there until the status is changed here.
+  // A card put in a list of the partner's own stays there until the status is changed here.
   const ourLists = new Set(Object.values(setup.lists));
   const keepList = card && !ourLists.has(card.idList) && pushed && pushed.status === t.status;
   return {

@@ -1,5 +1,5 @@
 /**
- * The Wise payment messages Owner posts in the supplier group: "Hey TEST TRADING
+ * The Wise payment messages the owner posts in the supplier group: "Hey TEST TRADING
  * LTD, I just sent you money with Wise. You should receive 500 USD …"
  * (or "… 12000 CNY") and a wise.com link. Each becomes a Wise transfer waiting to be recorded (the
  * /wise page and the Inbox), so the payment form opens already filled in.

@@ -3,24 +3,35 @@
   "watch": [
     {
       "id": "447700900123@c.us",
-      "label": "VA (VA)",
-      "context": "VA is our UK-based VA. He handles PPC optimisation and listing improvements. Tasks from him are usually PPC bid changes, keyword work, A+ content, listing copy fixes."
+      "label": "VA (direct chat)",
+      "context": "Our virtual assistant. Handles PPC optimisation and listing improvements. Tasks from this chat are usually PPC bid changes, keyword work, A+ content, listing copy fixes."
     },
     {
       "id": "120363000000000000@g.us",
-      "label": "Digi Merchant Ops (group)",
-      "context": "Group with Partner (business partner, Spain) and VA (VA). Covers inventory reordering, supplier chasing, VAT/compliance, PPC, and new product research for edible gold leaf and nail foil wraps.",
+      "label": "Ops (group)",
+      "context": "Group with the business partner and the VA. Covers inventory reordering, supplier chasing, VAT/compliance, PPC, and new product research for edible gold leaf and nail foil wraps.",
       "_assignAllTo": "Optional. Every task from this chat goes to this person, whoever the message names. unknownAssignee only catches names outside the roster.",
       "assignAllTo": "Partner"
     }
   ],
   "people": {
-    "_comment": "Maps names people use in chat to the canonical assignee name written to Notion.",
-    "Owner": ["owner", "me", "you"],
-    "Partner": ["partner"],
-    "VA": ["va", "va", "raf"]
+    "_comment": "Maps names people use in chat to the canonical assignee name on the task board.",
+    "Owner": [
+      "me",
+      "you"
+    ],
+    "Partner": [
+      "partner"
+    ],
+    "VA": [
+      "va"
+    ]
   },
   "files": [
-    { "name": "Supplier group name, exactly as WhatsApp shows it", "label": "Supplier group", "_comment": "Read for supplier invoices, courier bills and Wise payment messages only, never for tasks. The id is looked up by name; add \"id\" if two groups share the name." }
+    {
+      "name": "Supplier group name, exactly as WhatsApp shows it",
+      "label": "Supplier group",
+      "_comment": "Read for supplier invoices, courier bills and Wise payment messages only, never for tasks. The id is looked up by name; add \"id\" if two groups share the name."
+    }
   ]
 }

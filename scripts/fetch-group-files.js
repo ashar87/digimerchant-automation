@@ -14,6 +14,7 @@ import path from 'node:path';
 import { createWhatsAppClient } from '../src/whatsapp/client.js';
 import { log } from '../src/logger.js';
 import { downloadByHash } from '../src/whatsapp/media.js';
+import { team } from '../src/team.js';
 
 const [name, outDir, days = '120'] = process.argv.slice(2);
 if (!name || !outDir) {
@@ -50,7 +51,7 @@ client.on('ready', async () => {
         messages: msgs.map((m) => ({
           hash: m.id?.id,
           t: m.t,
-          author: m.id?.fromMe ? 'Owner' : m.senderObj?.name || m.senderObj?.pushname || m.notifyName || 'someone',
+          author: m.id?.fromMe ? team.owner : m.senderObj?.name || m.senderObj?.pushname || m.notifyName || 'someone',
           type: m.type,
           text: m.type === 'chat' ? m.body : m.caption || null,
           mime: m.mimetype || null,

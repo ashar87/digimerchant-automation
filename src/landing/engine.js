@@ -21,7 +21,7 @@
  *                    items: [{ product, po, shipped, received }] }]
  *
  * Invoice line kinds: goods (needs product, qty) · labour (with a product it is
- * that product's own cost per pack; without, it is shared) · fee (Agent's 1%,
+ * that product's own cost per pack; without, it is shared) · fee (the agent's 1%,
  * shared) · adjustment (rate differences, gold re-pricing, credits; shared) ·
  * expense (packing bags, samples, R&D: never in landing cost).
  *

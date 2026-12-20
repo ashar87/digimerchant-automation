@@ -79,7 +79,7 @@ export const config = {
     environment: process.env.QBO_ENVIRONMENT || 'production',
   },
 
-  /* --- Trello: the task board copied to a board Partner can open. Off until all three are set. --- */
+  /* --- Trello: the task board copied to a board the partner can open. Off until all three are set. --- */
   trello: { key: process.env.TRELLO_API_KEY, token: process.env.TRELLO_TOKEN, boardId: process.env.TRELLO_BOARD_ID },
 
   /* --- Nightly encrypted backup of the landing-cost database --- */

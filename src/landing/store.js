@@ -9,7 +9,9 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import { toText } from './money.js';
+import { team } from '../team.js';
 
+const sqlText = (s) => `'${String(s).replace(/'/g, "''")}'`;
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS products (
   id          TEXT PRIMARY KEY,           -- e.g. EGLS10-UK
@@ -204,7 +206,7 @@ CREATE TABLE IF NOT EXISTS sellerboard_batches (
   units         INTEGER NOT NULL,
   cost          TEXT NOT NULL,            -- what Sellerboard should have, 2 decimals
   state         TEXT NOT NULL CHECK (state IN ('add','update','done')),
-  entered_date  TEXT,                     -- what Owner entered, when he said it was done
+  entered_date  TEXT,                     -- what the owner entered, when they said it was done
   entered_units INTEGER,
   entered_cost  TEXT,
   done_at       TEXT,
@@ -229,7 +231,7 @@ CREATE TABLE IF NOT EXISTS invoice_drafts (
 );
 
 -- In the supplier group: which message each reply answers (a corrected invoice is a
--- reply to the first, or to the feedback on it), and the amounts Partner asks to be sent.
+-- reply to the first, or to the feedback on it), and the amounts the partner asks to be sent.
 CREATE TABLE IF NOT EXISTS group_replies (
   id     TEXT PRIMARY KEY,               -- WhatsApp message id
   quoted TEXT NOT NULL,                  -- the message it replies to
@@ -283,7 +285,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   ref          TEXT PRIMARY KEY,
   title        TEXT NOT NULL,
   status       TEXT NOT NULL CHECK (status IN ('new','in_progress','done')),
-  assignee     TEXT CHECK (assignee IN ('Owner','Partner') OR assignee IS NULL),
+  assignee     TEXT CHECK (assignee IN (${sqlText(team.owner)},${sqlText(team.partner)}) OR assignee IS NULL),
   due          TEXT,
   priority     TEXT CHECK (priority IN ('high','medium','low') OR priority IS NULL),
   po           TEXT,
@@ -297,7 +299,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   done_at      TEXT
 );
 
--- Tasks copied to Trello for Partner (src/trello/sync.js): which card is which task,
+-- Tasks copied to Trello for the partner (src/trello/sync.js): which card is which task,
 -- and what was last written to it, so a change made on Trello can be told apart
 -- from one made here.
 CREATE TABLE IF NOT EXISTS trello_cards (
@@ -405,7 +407,7 @@ function migrate(db) {
   add('rank_checks', 'shot', 'TEXT'); // a failed search: the picture of what Amazon showed, in data/rank-shots
   add('invoice_drafts', 'message_id', 'TEXT'); // the WhatsApp message it came in, so a reply to it is known as a corrected version
   add('bill_drafts', 'message_id', 'TEXT');
-  // Sellerboard: the figures Owner was last asked to change it to (date|units|cost),
+  // Sellerboard: the figures the owner was last asked to change it to (date|units|cost),
   // so he's asked once per change; and 1 = he said wait until Amazon closes it.
   if (!has('sellerboard_batches', 'asked_key')) {
     add('sellerboard_batches', 'asked_key', 'TEXT');

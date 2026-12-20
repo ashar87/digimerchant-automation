@@ -1,10 +1,10 @@
-// The Agent credit card is gone from the Payments page; the old /agent link still lands there. Made-up figures only.
+// The sourcing agent's credit card is gone from the Payments page. Made-up figures only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openLandingDb, saveLedger } from '../../src/landing/store.js';
 import { createDashboard } from '../../src/dashboard/server.js';
 
-test('no "Credit with Agent" on the Payments page, even with a credit recorded; /agent lands on Payments', async () => {
+test('no "Credit with" the agent on the Payments page, even with a credit recorded', async () => {
   const db = openLandingDb(':memory:');
   saveLedger(db, {
     products: [{ id: 'A-UK', code: 'A', marketplace: 'UK' }],
@@ -18,8 +18,6 @@ test('no "Credit with Agent" on the Payments page, even with a credit recorded; 
     const page = await (await fetch(`${base}/payments`, { headers: { Cookie: 'actor=Owner' } })).text();
     assert.doesNotMatch(page, /Credit with Agent|carried forward\. Check her next invoice/);
     assert.match(page, /href="\/payments\/P1"/);
-    const old = await fetch(`${base}/agent`, { headers: { Cookie: 'actor=Owner' }, redirect: 'manual' });
-    assert.equal(old.headers.get('location'), '/payments');
   } finally {
     server.close();
   }
