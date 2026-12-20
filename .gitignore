@@ -6,6 +6,7 @@ data/
 config/chats.json
 config/people.json
 config/team.json
+config/private-terms.txt
 
 # Dry-run and runtime logs contain real chat content
 *.log
@@ -16,3 +17,6 @@ private/
 
 # Claude Code's local launch config and locks
 .claude/
+
+# macOS folder metadata
+.DS_Store

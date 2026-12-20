@@ -28,7 +28,9 @@
     "wise:import": "node scripts/wise-import.js",
     "qb:rates": "node scripts/qb-rates.js",
     "trello:setup": "node scripts/trello-setup.js",
-    "rank:check": "node scripts/rank-check.js"
+    "rank:check": "node scripts/rank-check.js",
+    "check:private": "node scripts/check-private.js",
+    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.71.0",

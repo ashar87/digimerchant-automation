@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs before every `git push`: stops the push if it carries names, numbers, keys or private files.
+# Turned on by `npm install` (the prepare script), or by hand: git config core.hooksPath .githooks
+exec node "$(git rev-parse --show-toplevel)/scripts/check-private.js" --push "$@"

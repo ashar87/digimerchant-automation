@@ -49,6 +49,11 @@ assignees, the dashboard's "who are you" list, and the prompt. `business` and `p
 two lines of prose the model reads about the business and who does what. Both files are
 gitignored.
 
+If you push to a public repo, also create `config/private-terms.txt` (gitignored) with any
+surnames, phone numbers, addresses or figures that must never be committed, one per line or as
+`/regex/`. The pre-push hook checks for them, the names above and your `.env` secrets; run
+`npm run check:private` to scan everything at any time.
+
 ## 3. Pick the chats to watch
 
 ```bash

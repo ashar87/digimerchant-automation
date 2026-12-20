@@ -147,6 +147,7 @@ The full walkthrough, including tuning before going live, is in
 | `npm run qb:rates` | QuickBooks exchange rates for payments that need one |
 | `npm run trello:setup` | Check the Trello keys and create the lists and labels |
 | `npm test` | All tests |
+| `npm run check:private` | Scan the whole history and working tree for names, numbers, keys and private files. Also runs on every `git push` (see below) |
 
 ## Configuration
 
@@ -156,6 +157,18 @@ The full walkthrough, including tuning before going live, is in
 | `config/team.json` | No (`team.example.json` is) | Names for the roles (owner, partner, VA, sourcing agent) and the business description the prompt uses |
 | `config/chats.json` | No (`chats.example.json` is) | The allowlist: chat IDs, each with context for the prompt and assignment rules |
 | `config/people.json` | No | Tailscale login → person, for dashboard sign-in |
+| `config/private-terms.txt` | No | Extra words and patterns that must never be committed: surnames, phone numbers, addresses, figures |
+
+### Keeping private details out of the repo
+
+This repo is public. `.githooks/pre-push` runs `scripts/check-private.js` on every commit being
+pushed and stops the push if a commit message, an added line or a file path carries something
+private. It checks the real names in `config/team.json` and `config/chats.json`, the chat IDs,
+everything in `config/private-terms.txt`, the value of every key and token in `.env`, and
+patterns for API keys, private keys, UK mobile numbers, IP and email addresses. Placeholders
+such as `example.com`, `1.2.3.4` and Ofcom's 07700 900xxx numbers are allowed. The report says
+which rule matched, never the value. `npm install` turns the hook on
+(`git config core.hooksPath .githooks`).
 
 The main `.env` groups:
 
