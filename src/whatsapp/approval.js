@@ -236,7 +236,7 @@ export function createApprovalFlow(client) {
       candidate = store.getCandidateByRef(candidate.ref);
     }
 
-    // Approved tasks go on the dashboard's task board (Notion is no longer written to).
+    // Approved tasks go on the dashboard's task board.
     try {
       const task = addWhatsAppTask(store.landingDb(), candidate, { actor: team.owner });
       const link = config.dashboardUrl ? `${config.dashboardUrl.replace(/\/$/, '')}/tasks/${task.ref}` : null;

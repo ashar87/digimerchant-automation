@@ -41,10 +41,6 @@ each with a specific bid or negative-keyword change to approve.
 Sales, margin after landing cost, cash position, and what slipped on the task board.
 **Has:** landing costs, the task board. **Needs:** sales and fees from SP-API settlement reports.
 
-### Tidy-ups
-- Remove the old Notion adapter (`src/tasks/notion.js`, `npm run setup:notion`). Nothing
-  writes to Notion since the task board replaced it.
-
 ## Notes on sequencing
 
 Landing cost is an input to margin, so it came before anything that reports margin. The

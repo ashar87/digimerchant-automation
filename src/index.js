@@ -35,7 +35,7 @@ const groupIntake = createGroupIntake({ client, chats, db: () => store.landingDb
 
 /* ---------- buffered conversation -> Claude -> approval cards ---------- */
 
-const buffer = createBuffer(async ({ chatId, chatLabel, chatContext, isGroup, unknownAssignee, assignAllTo, notionDatabaseId, messages }) => {
+const buffer = createBuffer(async ({ chatId, chatLabel, chatContext, isGroup, unknownAssignee, assignAllTo, messages }) => {
   log.info(`analysing ${messages.length} message(s) from "${chatLabel}"`);
 
   const candidates = await extractTasks({
@@ -61,7 +61,7 @@ const buffer = createBuffer(async ({ chatId, chatLabel, chatContext, isGroup, un
       continue;
     }
     store.rememberFingerprint(fp, null);
-    const saved = store.saveCandidate({ ...candidate, notionDatabaseId });
+    const saved = store.saveCandidate(candidate);
     await approval.sendCard(saved);
   }
 });
@@ -119,7 +119,6 @@ client.on('message_create', async (msg) => {
       isGroup: m.isGroup,
       unknownAssignee: watched.unknownAssignee || null,
       assignAllTo: watched.assignAllTo || null,
-      notionDatabaseId: watched.notionDatabaseId || null,
     }, buffered);
   } catch (err) {
     log.error('message handler:', err.message);
@@ -308,7 +307,6 @@ async function retryMissed() {
           isGroup: row.chat_id.endsWith('@g.us'),
           unknownAssignee: watched.unknownAssignee || null,
           assignAllTo: watched.assignAllTo || null,
-          notionDatabaseId: watched.notionDatabaseId || null,
         }, { author: row.author, timestamp: row.ts, body: text, isVoiceNote: true, attachments: [] });
       },
       onGaveUp: async (row) => {

@@ -1,5 +1,5 @@
 /**
- * Tune detection without touching WhatsApp or Notion.
+ * Tune detection without touching WhatsApp or the task board.
  *
  *   node scripts/replay.js samples/example.txt
  *   node scripts/replay.js samples/example.txt --both        compare gemini vs anthropic

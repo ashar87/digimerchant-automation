@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS candidates (
   confidence     REAL,
   status         TEXT NOT NULL,         -- pending | approved | rejected | expired
   approval_msg_id TEXT,                 -- id of the WhatsApp card we sent you
-  notion_url     TEXT,
+  link           TEXT,                  -- the task on the dashboard, once approved
   created_at     INTEGER NOT NULL,
   decided_at     INTEGER
 );
@@ -53,10 +53,10 @@ CREATE TABLE IF NOT EXISTS meta (
 );
 `);
 
-// Added after the first release; ALTER is idempotent-guarded so existing DBs upgrade.
+// Databases from before the task board kept the link in a column named for Notion.
 const columns = db.prepare('PRAGMA table_info(candidates)').all().map((c) => c.name);
-if (!columns.includes('notion_database_id')) {
-  db.exec('ALTER TABLE candidates ADD COLUMN notion_database_id TEXT');
+if (columns.includes('notion_url') && !columns.includes('link')) {
+  db.exec('ALTER TABLE candidates RENAME COLUMN notion_url TO link');
 }
 
 const now = () => Date.now();
@@ -109,8 +109,8 @@ export function nextRef() {
 /* ---------- candidates ---------- */
 
 const _insertCandidate = db.prepare(`
-  INSERT INTO candidates (ref, chat_id, chat_label, title, assignee, due_date, priority, notes, quote, confidence, status, created_at, notion_database_id)
-  VALUES (@ref, @chat_id, @chat_label, @title, @assignee, @due_date, @priority, @notes, @quote, @confidence, 'pending', @created_at, @notion_database_id)
+  INSERT INTO candidates (ref, chat_id, chat_label, title, assignee, due_date, priority, notes, quote, confidence, status, created_at)
+  VALUES (@ref, @chat_id, @chat_label, @title, @assignee, @due_date, @priority, @notes, @quote, @confidence, 'pending', @created_at)
 `);
 
 export function saveCandidate(c) {
@@ -127,7 +127,6 @@ export function saveCandidate(c) {
     quote: c.quote ?? null,
     confidence: c.confidence ?? null,
     created_at: now(),
-    notion_database_id: c.notionDatabaseId ?? null,
   });
   return { ...c, ref, status: 'pending' };
 }
@@ -146,9 +145,9 @@ export const getCandidateByApprovalMsg = (msgId, hash = null) => _byMsg.get(msgI
 const _pending = db.prepare("SELECT * FROM candidates WHERE status = 'pending' ORDER BY created_at ASC");
 export const listPending = () => _pending.all();
 
-const _decide = db.prepare('UPDATE candidates SET status = ?, notion_url = ?, decided_at = ? WHERE ref = ?');
-export const decideCandidate = (ref, status, notionUrl = null) =>
-  _decide.run(status, notionUrl, now(), String(ref).toUpperCase());
+const _decide = db.prepare('UPDATE candidates SET status = ?, link = ?, decided_at = ? WHERE ref = ?');
+export const decideCandidate = (ref, status, link = null) =>
+  _decide.run(status, link, now(), String(ref).toUpperCase());
 
 const _retitle = db.prepare('UPDATE candidates SET title = ? WHERE ref = ?');
 export const retitleCandidate = (ref, title) => _retitle.run(title, String(ref).toUpperCase());

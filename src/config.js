@@ -40,10 +40,6 @@ export const config = {
   // attempt is rejected, re-encode with ffmpeg and retry once.
   audioFfmpegFallback: bool(process.env.AUDIO_FFMPEG_FALLBACK, true),
 
-  /* --- notion --- */
-  notionApiKey: process.env.NOTION_API_KEY,
-  notionDatabaseId: process.env.NOTION_DATABASE_ID,
-  notionParentPageId: process.env.NOTION_PARENT_PAGE_ID,
 
   /* --- behaviour --- */
   flushIdleSeconds: num(process.env.FLUSH_IDLE_SECONDS, 90),
